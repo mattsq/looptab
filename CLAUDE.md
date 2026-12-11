@@ -1127,6 +1127,11 @@ file and one index row, not here.
   verifier-free number to beat); a second training-noise level; and, since the limit is
   generalisation, one data-scaling point.
 
+- **Looped in-context learner over rows (DESIGN ONLY, not built).** Tab-Loop (arXiv 2610.14998) and
+  LoopICL (arXiv 2609.36108) loop the in-context stage of tabular foundation models but lack the
+  same-depth, same-parameter untied control. Design, arms, priors, tests, commands and GPU-hour
+  estimates: `docs/design/icl_over_rows.md` (phases ICL-0 to ICL-4; gets an M-number when ICL-0 starts).
+
 - **Follow up the M36 step-operator positive (§11.2 #22).** DONE: the clean tying control and
   extrapolation to 4×T_max (M36c), rules 30/54 (M36d), and the supervision-sparsity ladder (M36e —
   the operator needs DENSE trajectory supervision; final-state-only and progressive loss fail).
