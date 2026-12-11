@@ -1122,10 +1122,10 @@ file and one index row, not here.
 ### 11.3 Open work
 
 - **Test-time compute on 9×9 Sudoku (M38, in progress; §11.2 #24–#25).** M38a baseline and M38b
-  (noise + K samples + selection, `experiments/m38_ttc/`) DONE. Next: M38c, learned memory tokens
-  in the mixing axis; a learned selection head (Q-head) compared against confidence selection (the
-  verifier-free number to beat); a second training-noise level; and, since the limit is
-  generalisation, one data-scaling point.
+  (noise + K samples + selection, `experiments/m38_ttc/`) DONE. **The plan to finish M38 is in
+  `docs/plans/m38_completion.md` (M38c answer-state resampling, M38d learned selection head, M38e
+  data scaling; memory tokens deferred and renamed M38f).** The second training-noise level is an
+  optional arm in M38e. Learned memory tokens in the mixing axis (M38f) remain open after that.
 
 - **Follow up the M36 step-operator positive (§11.2 #22).** DONE: the clean tying control and
   extrapolation to 4×T_max (M36c), rules 30/54 (M36d), and the supervision-sparsity ladder (M36e —
