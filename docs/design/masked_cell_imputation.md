@@ -80,8 +80,8 @@ toward the neural result.
 ### 3.1 Splits and standardisation
 
 - **Rows:** 10-fold cross-validation over rows with a fixed `cv_seed`, as in M20. Seed `k` uses
-  fold `k` as test, so the 10 test folds are disjoint and the paired sign test across seeds is
-  valid (the same condition `cv_sign_test_status` already enforces for `multilabel`).
+  fold `k` as test, so the 10 test folds are disjoint (the same condition `cv_sign_test_status`
+  already enforces for `multilabel`). The training sets still overlap, which Section 5 accounts for.
 - **Train cap:** `n_train: 8000` (a deterministic subset of the train fold). This bounds compute
   and keeps the training set size comparable across datasets. Tables smaller than the cap use
   their whole train fold.
@@ -253,12 +253,23 @@ All metrics are computed on the **injected missing cells of the test fold only**
   needs scikit-learn and the imputed train fold.
 
 **Statistics.** Each Δ is paired by fold. The runner reports mean ± std and the exact two-sided
-sign test over the 10 disjoint folds, with the existing near-tie guard (`sign_test_robust`). Ten
-seeds allow p < 0.05 at 9 of 10 (§5.2).
+sign test over the 10 folds, with the existing near-tie guard (`sign_test_robust`). The test folds
+are disjoint, but the training sets overlap heavily (any two training sets share 8 of their 9
+folds), so the per-fold Δs are not independent and the binomial p is anti-conservative.
+The runner already labels it "indicative" for this reason (`cv_sign_test_status`, citing Dietterich
+1998), and this design keeps that label.
 
-**Pre-registered headline.** The headline cell is `mcar30`. A Δ is called a positive result only if
-it has the same sign and p < 0.05 on at least half of the screened-in datasets, and is significant
-in the opposite direction on none. Everything else is reported per dataset, without pooling.
+The confirmatory test is therefore the **corrected resampled t-test** of Nadeau and Bengio (2003),
+which inflates the variance of the mean Δ by the factor `1/k + n_test/n_train` to account for the
+overlap (with k = 10 folds, the correction is about 1/10 + 1/9). It is computed in
+`experiments/impute/compare.py` from the per-fold Δs the run record already stores, so the runner
+does not change. Both numbers are reported: the corrected t-test p and the sign-test count.
+
+**Pre-registered headline.** The headline cell is `mcar30`. A Δ counts as positive on a dataset only
+if the corrected resampled t-test gives p < 0.05 **and** the Δ has the same sign on at least 8 of the
+10 folds. The milestone reports a positive result only if that holds on at least half of the
+screened-in datasets and the opposite direction meets the same bar on none. Everything else is
+reported per dataset, without pooling.
 
 ## 6. What each outcome means
 
@@ -288,7 +299,7 @@ before and after and diffing the numeric fields of the run records, as M35 did.
 | `src/looptab/run.py` | An imputation branch next to the regression branch: `num_classes = 1`, `out_features = d`, wrap the train loader in `RemaskingLoader`, mean-imputation reference row, lower-is-better Δ sign, `impute` added to `_REAL_DATA_TASKS` and to `cv_sign_test_status`, new metric keys in the aggregate and CSV writers. Confirm that the `extrapolation` path with `param: null` calls `evaluate_imputation` for this objective. |
 | `experiments/impute/match_widths.py` | Searches hidden and latent widths per arm so each matched arm is within ±2 percent of the flat `trm` budget for a given `d`, and prints YAML snippets. |
 | `experiments/impute/classical_baselines.py` | Section 4.5. |
-| `experiments/impute/compare.py` | Reads a neural run record and a classical run record for the same config, computes paired Δs by fold, and computes utility. Writes a CSV and a Markdown table to `results/`. |
+| `experiments/impute/compare.py` | Reads a neural run record and a classical run record for the same config, computes paired Δs by fold, the corrected resampled t-test (Section 5), and utility. Writes a CSV and a Markdown table to `results/`. |
 | `configs/experiments/imp*.yaml` | The configs in Section 8. |
 | `pyproject.toml` | Optional extra `impute`. |
 | `tests/test_impute.py` | See below. |
