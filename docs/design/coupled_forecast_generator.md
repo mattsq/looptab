@@ -253,7 +253,7 @@ every M**:
 | `trm_mixer_nomix` | Same model with token mixing removed (channel-independent) | identical |
 | `ff_matched` | §4a anchor: param-matched shallow joint MLP | budget-matched to `trm_mixer` at each M (see 4.3) |
 | `persistence` | Naive floor (already computed by the runner) | none |
-| `ridge_ci`, `ridge_cd`, `ridge_oracle_f` | Linear references (Section 5.3) | none |
+| `own_ref`, `struct_ll`, `struct_f`, `ridge_cd` | Linear references (Section 5.3) | none |
 
 In `TRMMixer` the channel MLP and the readout are shared across cells, so their size does not
 depend on M. Only two parameter groups grow with M: the per-cell initial latent `z0`
@@ -297,6 +297,16 @@ width starvation is expected and is the same pathology M32 (e) documented. The a
 but the headline is the mixer versus nomix contrast, and the analysis should not read the
 `ff_matched` trend across M as an architecture result. The widths per M come from the budget probe
 script in Section 7.
+
+**Exception at M = 1024 (Phase B).** `FFMatched` has `in * w + w + w * w + w + w * out + out`
+parameters. At M = 1024 (49,152 inputs, 24,576 outputs) widths 5 and 6 give 393,251 and 466,992
+parameters against the mixer's 436,000, which is 9.8% under and 7.1% over. No integer width is
+within the 5% tolerance. At M = 512 (width 8, 3.7% over) and below, the tolerance holds. For
+Phase B only, `ff_matched` is run at the closer width (6), its measured budget ratio is recorded in
+the log, and it is left out of that phase's budget audit (the Phase B configs list it under the
+existing `budget_ceiling` key, which exempts an arm from the check). This is acceptable because the anchor is already width-starved there and
+is not used for the trend across M. The mixer and nomix pair stays inside the tolerance at
+M = 1024 (ratio 1.041).
 
 ### 4.4 Held training recipe
 
@@ -379,35 +389,47 @@ seed (input cells and target cells permuted together). This needs no extra train
 
 ### 5.3 Linear references (generator validation and information headroom)
 
-Because the generator is linear and Gaussian, closed-form ridge regression gives a cheap reference
-for how much cross-channel information each cell contains:
+Because the generator is linear and Gaussian, linear predictors that are told the true structure
+measure how much cross-channel information each cell contains, without the estimation error of a
+dense model. Each is a small ridge regression with few features, so 6,000 rows estimate it well
+and its estimation error does not change with M.
 
-- `ridge_ci`: one ridge regression per channel from its own 48-step lookback to its 24 future
-  steps. The best linear channel-independent forecaster.
+- `own_ref`: one ridge regression per channel from its own 48-step lookback to its 24 future
+  steps (48 features). The best linear channel-independent forecaster.
+- `struct_ll`: per channel, its own lookback plus the lookbacks of its two **true** parents
+  (144 features). It measures the lead-lag information that exists, independent of whether a model
+  could find the parents.
+- `struct_f`: per channel, its own lookback plus the **true** factor history over the lookback
+  window (48 + 2 × 48 = 144 features, privileged). It bounds what pooling across channels could
+  ever recover about the shared factors.
 - `ridge_cd`: one multi-output ridge regression from all channels' lookbacks (`M * 48` features)
   to all targets, solved in the dual form (an `n_train` by `n_train` system) so it stays cheap at
-  M = 1024. The best linear channel-dependent forecaster at this sample size.
-- `ridge_oracle_f`: `ridge_ci` with the true factor history `f` added as privileged extra
-  features. An upper bound on what pooling across channels could ever recover in the factor
-  regimes.
+  M = 1024. This is the finite-sample dense linear forecaster. Its error mixes information content
+  with estimation error, and that mix changes with M, so it is **reported only as a descriptive
+  reference** and is not used in the validation gate.
 
-The ridge penalty is tuned on a validation split carved from the training rows (never on the test
-rows). The quantity `H = MSE(ridge_ci) − MSE(ridge_cd)` is the linear information headroom for
-cross-channel modelling. Report the neural contrast also as the fraction of that headroom the
-mixer recovers, `(MSE(nomix) − MSE(mixer)) / H`, where `H` is clearly above zero.
+Ridge penalties are tuned on a validation split carved from the training rows (never on the test
+rows). The information headroom of a cell is
+`H = MSE(own_ref) − min(MSE(struct_ll), MSE(struct_f))`. Report the neural contrast also as the
+fraction of that headroom the mixer recovers, `(MSE(nomix) − MSE(mixer)) / H`, where `H` is clearly
+above zero.
 
-**Validation gate before any GPU time is spent.** Compute the ridge references on CPU for the
-Phase A grid (one or two seeds). The generator is fit for purpose only if:
+**Validation gate before any GPU time is spent.** Compute `own_ref`, `struct_ll`, `struct_f` and
+`persistence` on CPU for the Phase A grid (two seeds). The generator is fit for purpose only if:
 
-1. In `indep`, `H` is about zero at every M (no cross-channel information exists).
-2. In `ll25` and `ll50`, `H` is clearly positive, larger at 0.50 than at 0.25, and roughly
-   constant across M (fixed in-degree).
-3. In `f25` and `f50`, `H` is positive and `ridge_oracle_f` shows a larger possible gain than
-   `ridge_cd` achieves at small M.
-4. `persistence` is clearly worse than `ridge_ci` everywhere (the own signal is forecastable).
+1. In `indep`, both structure-aware predictors match `own_ref` (headroom within sampling error of
+   zero at every M), because the true parents and factors carry no information there.
+2. In `ll25` and `ll50`, `struct_ll` beats `own_ref` clearly, by more at 0.50 than at 0.25, and
+   the headroom is the same at every M within sampling error. Because the true parents are always
+   inside the channel's cluster, this must hold by construction; a failure means the nesting or
+   the lead-lag implementation is wrong.
+3. In `f25` and `f50`, `struct_f` beats `own_ref` clearly, by more at 0.50 than at 0.25, and the
+   headroom is the same at every M within sampling error.
+4. `persistence` is clearly worse than `own_ref` everywhere (the own signal is forecastable).
 
-If any check fails, adjust the generator constants (for example `obs_noise` or the period range)
-and re-run the gate. Do not adjust them after looking at neural results.
+If a check fails, fix the implementation or adjust the generator constants (for example
+`obs_noise` or the period range) and re-run the gate. Do not adjust them after looking at neural
+results. `ridge_cd` is computed in the same pass and recorded, but it never triggers a change.
 
 ### 5.4 How to read the outcomes
 
@@ -429,7 +451,8 @@ byte-identical.
    docstring that states the seed discipline and the nesting property. Return
    `X (n, M * lookback)` float32 and `y (n, M, horizon)` float32, the same layout as
    `make_forecast_splits`, so every existing regression path works unchanged. Add an optional
-   `return_factors=True` that also returns `f` for the oracle reference.
+   `return_structure=True` that also returns the parents and the factor history for the
+   structure-aware references in Section 5.3.
 2. **`src/looptab/data/dataset.py`:** add a `coupled_forecast` branch inside `_build` that calls
    the generator with the per-split `sample_seed`. It is synthetic, so it must **not** be added to
    `_REAL_DATA_TASKS` or `_FORECAST_TASKS` in `run.py`.
@@ -441,11 +464,13 @@ byte-identical.
      whose cells are permuted by `np.random.default_rng([seed, 7]).permutation(M)` (inputs reshaped
      to `(N, M, lookback)`, permuted on axis 1, flattened; targets permuted on axis 1), and records
      `mse_perm` and `mae_perm` per arm.
-   - `eval.linear_references: true` computes `ridge_ci`, `ridge_cd` and (when the task returns
-     factors) `ridge_oracle_f`, and records them next to the persistence baseline.
-5. **`src/looptab/eval/linear_refs.py` (new):** the three ridge references, with the ridge
+   - `eval.linear_references: true` computes `own_ref`, `struct_ll`, `struct_f` and `ridge_cd`,
+     and records them next to the persistence baseline.
+5. **`src/looptab/eval/linear_refs.py` (new):** the four linear references, with the ridge
    penalty chosen from `{1e-3, 1e-2, ..., 1e3}` on the last 20% of the training rows. `ridge_cd`
-   uses the dual (kernel) form. Plain numpy or torch, no new dependency.
+   uses the dual (kernel) form. `struct_ll` and `struct_f` need the true parents and the factor
+   history, so the generator gains `return_structure=True`, which also returns the parent indices
+   and the factor paths over the lookback window. Plain numpy or torch, no new dependency.
 6. **`tests/test_coupled_forecast.py` (new):**
    - Determinism: same `(task_seed, sample_seed)` gives identical bytes (§5.8).
    - Nesting: the rows at M = 16 equal the first 16 channels of the rows at M = 64, byte for byte;
@@ -466,7 +491,7 @@ byte-identical.
      `configs/experiments/cf_<regime>_M<M>.yaml`, filling in the `ff_matched` width from a budget
      search against `trm_mixer` at that M (the same approach as `scratchpad/m34/probe_budget.py`,
      promoted to a tracked script).
-   - `validate_generator.py` runs the Section 5.3 ridge gate on CPU and prints the headroom table.
+   - `validate_generator.py` runs the Section 5.3 validation gate on CPU and prints the headroom table.
    - `analyze.py` reads the run records and produces the per-seed slope table, the endpoint
      contrasts, the permutation table and one figure of `Δ_mix` against `log2 M` per regime.
    - `run_grid.ps1` and `run_grid.sh` run every Phase A config in sequence, then Phase B, then
@@ -603,9 +628,9 @@ about 30 seconds per arm at M = 8 and 32.
 
 | Phase | Work | Estimate |
 |---|---|---|
-| Generator gate (CPU) | ridge references, 2 seeds | 10 to 20 minutes, no GPU |
+| Generator gate (CPU) | structure-aware references, 2 seeds | 10 to 20 minutes, no GPU |
 | Timing pilot | 1 config, 1 seed | about 10 minutes |
-| Phase A | 5 regimes × 10 seeds × (M = 8, 32, 128, 512), mixer and nomix about 5.5 minutes per seed per regime summed over M for each arm, plus `ff_matched`, ridge references and permutation evaluation | about 9 to 12 hours |
+| Phase A | 5 regimes × 10 seeds × (M = 8, 32, 128, 512), mixer and nomix about 5.5 minutes per seed per regime summed over M for each arm, plus `ff_matched`, linear references and permutation evaluation | about 9 to 12 hours |
 | Phase B | 2 regimes × 10 seeds at M = 1024, about 7 minutes per arm | about 3 to 4 hours |
 | Phase C | 1 regime × 10 seeds at M = 16 and 256 | about 1 hour |
 | **Total** | | **about 13 to 17 GPU-hours**, or 10 to 13 without Phase B |
