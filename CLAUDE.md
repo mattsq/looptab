@@ -1121,6 +1121,12 @@ file and one index row, not here.
 
 ### 11.3 Open work
 
+- **Masked-cell imputation on real numeric tables (DESIGNED, not built or run).** The first real
+  tabular task where a masked cell has no information of its own, so the shared input/output cell
+  topology of §11.2 #8 holds by construction. Datasets, arms (including an iterated one-pass
+  imputer as the §11.2 #23 rollout control), metrics, code changes, commands and GPU-hour
+  estimates are in `docs/design/masked_cell_imputation.md`.
+
 - **Test-time compute on 9×9 Sudoku (M38, in progress; §11.2 #24–#25).** M38a baseline and M38b
   (noise + K samples + selection, `experiments/m38_ttc/`) DONE. Next: M38c, learned memory tokens
   in the mixing axis; a learned selection head (Q-head) compared against confidence selection (the
