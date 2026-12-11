@@ -113,8 +113,10 @@ evaluation treat queries as independent test rows, and it is checked by a test (
 
 The looped arm runs `B` blocks `k` times. Before every pass after the first, it adds the encoder
 output `h0` back to the residual stream (input injection, as in Tab-Loop's Equation 1 and
-Looptab's TRM input path). The residual update can optionally be scaled: `h ← h + α · block(h)`
-with `α ∈ {1, 1/L}` where `L` is the number of passes, which is LoopICL's extrapolation knob.
+Looptab's TRM input path). Each block application is written as a residual increment,
+`h ← h + α · Δ(h)`, where `Δ(h)` is the sum of the attention-branch and MLP-branch outputs only
+(the identity path is not part of `Δ`, so it is never added twice). `α ∈ {1, 1/L}`, where `L` is
+the number of passes, is LoopICL's extrapolation knob; `α = 1` is the ordinary pre-norm block.
 
 ### 2.4 Readout (not looped, shared)
 
@@ -300,7 +302,8 @@ stays bit-identical.
 ### 6.2 Changes to existing files
 
 - `src/looptab/config.py`: an `ICLExperimentConfig` model (prior mixture, table sizes, steps,
-  loop schedule, eval suite sizes, arms, deltas, seeds). Kept separate from `ExperimentConfig` so
+  loop schedule, eval suite sizes, arms, deltas, `budget_reference`, `budget_tol`,
+  `budget_ceiling`, seeds), with the same meaning for the budget fields as in `ExperimentConfig`. Kept separate from `ExperimentConfig` so
   the existing schema and its validators are untouched.
 - `src/looptab/registry.py`: register the `icl_*` arm names in a separate `ICL_MODEL_REGISTRY`, so
   the row-wise runner cannot accidentally load them.
@@ -347,6 +350,7 @@ deltas:
   - [icl_loop, icl_untied_deep]
 budget_reference: icl_loop
 budget_tol: 0.05
+budget_ceiling: [icl_untied_deep]   # deliberately ~4x the loop's parameters; exempt from the audit
 seeds: [0, 1, 2, 3, 4, 5, 6, 7]
 parallel_workers: 2
 results_dir: results
