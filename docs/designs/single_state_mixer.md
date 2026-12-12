@@ -163,7 +163,11 @@ both, labelled as such.
    n_givens = 26 only. M29 found the detached carry inert on the mixer, and M18 found its benefit
    on the flat loop matched by more epochs. STRM's slow channels are a mechanism by which carry
    could matter, because they hold information across segments. `Δ(carry − no carry)` per arm is
-   the measurement; the no-carry arm is the compute-matched control from M18.
+   the measurement; the no-carry arm is the compute-matched control from M18. Both STRM arms
+   in this phase run with jitter disabled (`rate_jitter: 1.0`). With carry off,
+   `train_deep_supervision` resets the state each pass, so a jittered no-carry arm would draw a
+   new exponent per pass while the carry arm keeps one, and the delta would mix carry with a change
+   in training noise.
 3. **Phase 3: test-time compute.** The M38b protocol (deterministic over-unrolling to R' = 512, and
    K = 32 noisy samples at R = 16 with confidence and violation selection) on `strm_mixer` and
    `trm_mixer`, each with and without training noise. One added sampling source specific to STRM:
@@ -380,7 +384,58 @@ of these times.
 
 If Phase 1 is positive, the §4.2 controls add about 1 hour.
 
-## 9. Risks and what is deliberately not ported
+## 9. Interim results and changes to the remaining runs
+
+Reported by Matt on 2026-12-12 from a run of this design on his GPU machine. The numbers below are
+as reported; the run record and `results/log/strm.md` are on that machine and have not been
+checked here.
+
+| Clues | Δ cell accuracy at R' = 8, `strm_mixer` − `trm_mixer` | Exact match at R' = 64, `strm_mixer` / `trm_mixer` |
+|---|---|---|
+| 30 | +0.0325 (8/0) | 0.513 / 0.238 |
+| 26 | +0.0342 (8/0) | 0.256 / 0.092 |
+
+Read against the pre-registered hypotheses:
+
+- **H1 holds.** The decision rule in §5.3 applies: run the §4.2 controls before any claim.
+- **H2 fails.** `strm_norates` keeps nearly all of the gain, so the moving average is not the
+  active ingredient at R' = 8. This differs from the paper (91.2 against 55.0). The gain sits in
+  the bundled reformulation that `strm_norates` shares with `strm_mixer`: additive input
+  injection, no answer feedback, a fixed initial state with positions in the input embedding, and
+  a readout over half the channels. The result should not be described as "the STRM update helps".
+- **Jitter matters at R' = 64.** `strm_nojitter` loses much of the over-unrolled gain. With every
+  rate equal to 1, jitter has no effect, so the over-unrolled gain and the R' = 8 gain may have
+  different causes. Check whether `strm_norates` also reaches the high R' = 64 exact match; the
+  Phase 1 per-step records already contain this.
+- **The STRM numbers match M38b's noise-trained mixer.** In M38b, `trm_mixer` trained with noise
+  σ = 0.3 gained +0.03 cell accuracy at R' = 8 and reached exact match 0.521 (30 clues) and 0.278
+  (26 clues) at R' = 64. STRM's +0.033, 0.513 and 0.256 are almost the same. The `trm_mixer`
+  baseline at R' = 64 also reproduces M38b (0.238 against 0.228), so the runs are comparable.
+  This is a cross-run comparison, but it makes the noise-trained mixer the decisive control for
+  the over-unrolling claim.
+
+Changes to the remaining runs:
+
+1. **Noise-trained `trm_mixer` control: run it first**, on the same seeds as Phase 1, with
+   per-step decoding to R' = 64. If it matches `strm_mixer` at R' = 64, the over-unrolling gain is
+   training stochasticity, which STRM supplies through jitter, and not the update rule.
+2. **Untied control: build it with the `rate_profile` knob** and run it at `rate_profile: none`
+   as well as `log`. Since the averaging does not carry the R' = 8 gain, the tying question
+   applies to the reformulated body, and the `none` version answers it more cheaply.
+3. **Carry ablation: check whether the three finished STRM seeds ran with jitter on.** If they
+   did, the STRM carry delta is confounded (above, Phase 2) and the STRM pair must be re-run with
+   `rate_jitter: 1.0`; the `trm_mixer` pair is unaffected and can resume at seed 3. On three
+   seeds carry helps both arms by similar amounts (+0.034 and +0.038), so there is no sign yet
+   that carry helps STRM more. A carry gain for `trm_mixer` on Sudoku would be new: M29 found the
+   carry inert on the mixer, but on `converge` and `nested_converge`, where the mixer had no
+   headroom.
+4. **Sampling runs: unchanged**, with the noise-trained `trm_mixer` included as in §7.
+5. **New follow-up, proposed, not yet scheduled: decompose the reformulation.** Starting from
+   `strm_norates`, one knob each: add the answer feedback back; switch additive injection to
+   concatenation; read out from all channels. About 1.5 GPU-hours on the RTX 2070 at both
+   difficulties and 8 seeds. This names the component that carries the R' = 8 gain.
+
+## 10. Risks and what is deliberately not ported
 
 - **Step count.** STRM uses 21 calls per segment and 16 segments, with gradients through only the
   last 7 calls. This design keeps the M38a 8-step, full-gradient recipe so that the comparison with
@@ -399,7 +454,7 @@ If Phase 1 is positive, the §4.2 controls add about 1 hour.
 - **AMP.** Slow channels change by small increments; the state is kept in fp32 (§6.1), and the
   pilot checks for overflow and stability before Phase 1.
 
-## 10. Sources
+## 11. Sources
 
 - Glass, Zhang, Swoboda. Simpler Tiny Recursive Models. [arXiv 2611.23677](https://arxiv.org/abs/2611.23677),
   November 2026. Update rule, rate profile, jitter, slow readout, and the Table 5 ablations
