@@ -84,6 +84,8 @@ class ModelConfig(BaseModel):
     rate_jitter: float = Field(default=1.5, ge=1.0, allow_inf_nan=False)
     readout_band: Literal["slow", "all"] = "slow"
     strm_probe: bool = False
+    # M38b training-noise control at the post-RMSNorm candidate.
+    step_noise_sigma: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)
     # Optional test-accuracy curve for standard classification training.
     eval_every: int | None = Field(default=None, ge=1)
     eval_seeds: list[int] | None = None

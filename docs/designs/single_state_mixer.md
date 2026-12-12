@@ -342,6 +342,9 @@ uv run python -m looptab.run --config configs/experiments/strm_b_sudoku9.yaml --
 # 2. Phase 2: carried segments (n_givens = 26)
 uv run python -m looptab.run --config configs/experiments/strm_c_carry.yaml --resume
 
+# H1 follow-ups. Pair the new controls with Phase 1 STRM at the same clue counts and seeds.
+uv run python -m looptab.run --config configs/experiments/strm_e_positive_controls.yaml --resume
+
 # 3. Phase 3: test-time compute (seed 0 already used by the pilot; report seeds 1-8)
 for g in 30 26; do
   uv run python experiments/m38_ttc/noise_k_select.py \
@@ -350,6 +353,7 @@ for g in 30 26; do
       --arms trm_mixer strm_mixer \
       --noise-arms trm_mixer strm_mixer --train-sigma 0.3 \
       --eval-sigma 0.4 --sample-R 16 --jitter-sampling \
+      --resume \
       --tag strm_ttc_g$g
 done
 

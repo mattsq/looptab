@@ -32,8 +32,28 @@ def _strm_params(
     return embedding + token + channel + norms + readout
 
 
+def _install_step(
+    module: nn.Module, n_cells: int, latent_dim: int, hidden_dim: int, token_hidden: int,
+    readout_dim: int, num_classes: int,
+) -> None:
+    """Install the same update and readout layers on a tied or untied step."""
+    module.norm_in = RMSNorm(latent_dim)
+    module.token_mix = nn.Sequential(
+        nn.Linear(n_cells, token_hidden), nn.GELU(), nn.Linear(token_hidden, n_cells)
+    )
+    module.channel = nn.Sequential(
+        nn.Linear(latent_dim, hidden_dim), nn.GELU(), nn.Linear(hidden_dim, latent_dim)
+    )
+    module.norm_out = RMSNorm(latent_dim)
+    module.step_out = nn.Identity()
+    module.norm_readout = RMSNorm(readout_dim)
+    module.readout = nn.Linear(readout_dim, num_classes)
+
+
 class STRMMixer(nn.Module):
     """Refine one per-cell latent with fixed per-channel rates and no answer feedback."""
+
+    untied = False
 
     def __init__(
         self,
@@ -79,17 +99,9 @@ class STRMMixer(nn.Module):
         self.input_embed = nn.Linear(self.cell_dim, latent_dim)
         self.position = nn.Parameter(torch.empty(self.n_cells, latent_dim))
         nn.init.normal_(self.position, std=0.02)
-        self.norm_in = RMSNorm(latent_dim)
-        self.token_mix = nn.Sequential(
-            nn.Linear(self.n_cells, token_hidden), nn.GELU(), nn.Linear(token_hidden, self.n_cells)
+        _install_step(
+            self, self.n_cells, latent_dim, hidden_dim, token_hidden, readout_dim, num_classes
         )
-        self.channel = nn.Sequential(
-            nn.Linear(latent_dim, hidden_dim), nn.GELU(), nn.Linear(hidden_dim, latent_dim)
-        )
-        self.norm_out = RMSNorm(latent_dim)
-        self.step_out = nn.Identity()
-        self.norm_readout = RMSNorm(readout_dim)
-        self.readout = nn.Linear(readout_dim, num_classes)
 
         position = torch.linspace(0, 1, latent_dim, dtype=torch.float32)
         if rate_profile == "single":
@@ -119,6 +131,9 @@ class STRMMixer(nn.Module):
         """Draw one rate exponent per puzzle for an explicit test-time sample."""
         return self._initial_state(X, jitter=True, generator=generator)
 
+    def _step_at(self, index: int) -> nn.Module:
+        return self
+
     def forward(
         self,
         X: torch.Tensor,
@@ -129,6 +144,10 @@ class STRMMixer(nn.Module):
         steps = self.n_steps if n_steps is None else n_steps
         if steps < 1:
             raise ValueError("STRMMixer requires at least one step.")
+        if self.untied:
+            if init_state is not None:
+                raise ValueError("An untied STRM stack starts at its first block.")
+            steps = min(steps, self.n_steps)
         if init_state is None:
             init_state = self._initial_state(X, jitter=self.training)
 
@@ -139,13 +158,14 @@ class STRMMixer(nn.Module):
         embedded = self.input_embed(X.reshape(-1, self.n_cells, self.cell_dim)) + self.position
         all_logits = [] if self.deep_supervision else None
 
-        for _ in range(steps):
-            inputs = self.norm_in(state) + embedded
-            mixed = inputs + self.token_mix(inputs.transpose(1, 2)).transpose(1, 2)
+        for index in range(steps):
+            block = self._step_at(index)
+            inputs = block.norm_in(state) + embedded
+            mixed = inputs + block.token_mix(inputs.transpose(1, 2)).transpose(1, 2)
             # Keep the normalization and slow state update in fp32 under CUDA autocast.
-            candidate = self.step_out(self.norm_out(self.channel(mixed).float()))
+            candidate = block.step_out(block.norm_out(block.channel(mixed).float()))
             state = torch.lerp(state, candidate, rates)
-            logits = self.readout(self.norm_readout(state[..., self.readout_start:]))
+            logits = block.readout(block.norm_readout(state[..., self.readout_start:]))
             if all_logits is not None:
                 all_logits.append(logits)
 
@@ -156,3 +176,62 @@ class STRMMixer(nn.Module):
 
     def count_params(self) -> int:
         return sum(parameter.numel() for parameter in self.parameters() if parameter.requires_grad)
+
+
+class UntiedSTRMMixerMatched(STRMMixer):
+    """Match the tied STRM parameter budget with one independently trained block per step."""
+
+    untied = True
+
+    def __init__(
+        self,
+        in_features: int,
+        num_classes: int,
+        hidden_dim: int = 64,
+        latent_dim: int = 64,
+        n_steps: int = 4,
+        deep_supervision: bool = True,
+        out_features: int | None = None,
+        token_hidden: int | None = None,
+        rate_profile: RateProfile = "log",
+        tau_max: float = 16.0,
+        rate_jitter: float = 1.5,
+        readout_band: ReadoutBand = "slow",
+    ) -> None:
+        if not out_features or in_features % out_features:
+            raise ValueError("STRM requires a whole number of input features per output cell.")
+        cell_dim = in_features // out_features
+        token_hidden = out_features if token_hidden is None else token_hidden
+        target = _strm_params(
+            out_features, cell_dim, num_classes, latent_dim, hidden_dim, token_hidden, readout_band
+        )
+
+        def stack_params(width: int) -> int:
+            shared = (cell_dim + 1 + out_features) * width
+            tied = _strm_params(
+                out_features, cell_dim, num_classes, width, width,
+                min(token_hidden, width), readout_band,
+            )
+            return shared + n_steps * (tied - shared)
+
+        if n_steps < 1:
+            raise ValueError("An untied STRM stack requires at least one step.")
+        width = 2
+        while stack_params(width) < target:
+            width += 1
+        if width > 2 and abs(stack_params(width - 1) - target) < abs(stack_params(width) - target):
+            width -= 1
+        token_width = min(token_hidden, width)
+        super().__init__(
+            in_features, num_classes, width, width, n_steps, deep_supervision, out_features,
+            token_width, rate_profile, tau_max, rate_jitter, readout_band,
+        )
+        self.extra_steps = nn.ModuleList(nn.Module() for _ in range(n_steps - 1))
+        for block in self.extra_steps:
+            _install_step(
+                block, self.n_cells, width, width, token_width, self.readout.in_features,
+                num_classes,
+            )
+
+    def _step_at(self, index: int) -> nn.Module:
+        return self if index == 0 else self.extra_steps[index - 1]

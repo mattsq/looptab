@@ -5,7 +5,7 @@ import torch
 
 from looptab.config import ExperimentConfig, ModelConfig
 from looptab.models.mixer import TRMMixer
-from looptab.models.strm import STRMMixer, _strm_params
+from looptab.models.strm import STRMMixer, UntiedSTRMMixerMatched, _strm_params
 from looptab.run import _build_model, _checkpoint_seed, run_point
 from looptab.train.loop import train, train_deep_supervision
 
@@ -131,6 +131,39 @@ def test_runner_builds_standard_mixer_with_identical_weights_and_readouts():
     assert baseline.state_dict().keys() == via_runner.state_dict().keys()
     assert all(torch.equal(t, via_runner.state_dict()[k]) for k, t in baseline.state_dict().items())
     assert torch.equal(baseline(X)[0], via_runner(X)[0])
+
+
+def test_untied_strm_has_distinct_steps_and_matches_the_tied_budget():
+    dimensions = dict(in_features=810, num_classes=9, out_features=81, hidden_dim=372,
+                      latent_dim=372, token_hidden=64, n_steps=8)
+    tied = STRMMixer(**dimensions)
+    control = UntiedSTRMMixerMatched(**dimensions).eval()
+    assert abs(control.count_params() / tied.count_params() - 1) < 0.01
+    first_channel = control.channel[0].weight
+    second_channel = control.extra_steps[0].channel[0].weight
+    assert first_channel.data_ptr() != second_channel.data_ptr()
+    assert not torch.equal(first_channel, second_channel)
+    X = torch.randn(1, 810)
+    logits, steps = control(X, n_steps=12)
+    assert len(steps) == 8
+    assert torch.equal(logits, control(X, n_steps=8)[0])
+    logits.sum().backward()
+    assert first_channel.grad is not None
+    assert second_channel.grad is not None
+
+
+def test_gaussian_control_perturbs_training_only():
+    X = torch.randn(3, 12)
+    base = dict(name="trm_mixer", use_rmsnorm=True, token_hidden=4)
+    torch.manual_seed(7)
+    clean = _build_model(ModelConfig(**base), 12, 3, 6)
+    torch.manual_seed(7)
+    noisy = _build_model(ModelConfig(**base, step_noise_sigma=0.3), 12, 3, 6)
+    assert clean.count_params() == noisy.count_params()
+    assert not torch.equal(clean(X)[0], noisy(X)[0])
+    before = torch.random.get_rng_state()
+    assert torch.equal(clean.eval()(X)[0], noisy.eval()(X)[0])
+    assert torch.equal(before, torch.random.get_rng_state())
 
 
 def test_runner_carry_and_epoch_curve():

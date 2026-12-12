@@ -1119,13 +1119,22 @@ file and one index row, not here.
     with the verifier but is an unregistered selected maximum, and confidence selection degrades
     there (longer noisy runs give confident wrong grids).
 
+26. **Single-state mixer on 9×9 Sudoku (STRM, PR #40).** Eight matched seeds each at 30
+    and 26 clues give +0.0325 and +0.0342 cell accuracy over TRM at eight steps (8/0
+    both). The replacement-update STRM retains the eight-step gain. Multi-rate averaging
+    adds no consistent improvement in this comparison. At 64 steps the full STRM reaches
+    0.5125 and 0.2555 exact match, against 0.2375 and 0.0920 for TRM (8/0 both).
+    Untied STRM, Gaussian training noise, carry, and sampling follow-ups are in flight.
+    Details and paired tables in `results/log/strm.md`.
+
 ### 11.3 Open work
 
 - **Single-state mixer (STRM, PR #40).** The opt-in `strm_mixer` arm uses a per-channel moving
   average, fixed slow-band readout, and per-puzzle rate jitter that persists across carried passes.
   The Sudoku pilot, matched evaluation, carry, and sampling recipes are in
   `docs/designs/single_state_mixer.md`. The validation pilot selected `tau_max=16`, one cell
-  ahead of 32 across both clue counts. Held-out comparison pending (`results/log/strm.md`).
+  ahead of 32 across both clue counts. Phase 1 passed H1. Carry, sampling, and two
+  follow-up controls are in progress (`results/log/strm.md`).
 
 - **Test-time compute on 9×9 Sudoku (M38, in progress; §11.2 #24–#25).** M38a baseline and M38b
   (noise + K samples + selection, `experiments/m38_ttc/`) DONE. Next: M38c, learned memory tokens

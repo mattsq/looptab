@@ -12,7 +12,7 @@ from .models.mixer import (
     UntiedMixerStack,
     UntiedMixerStackMatched,
 )
-from .models.strm import STRMMixer
+from .models.strm import STRMMixer, UntiedSTRMMixerMatched
 from .models.trm import TRM
 
 MODEL_REGISTRY = {
@@ -20,6 +20,7 @@ MODEL_REGISTRY = {
     "trm_decoupled": TRMDecoupled,
     "trm_mixer": TRMMixer,
     "strm_mixer": STRMMixer,
+    "untied_strm_matched": UntiedSTRMMixerMatched,
     "trm_mixer_fused": TRMMixerFused,  # trm_mixer with token-mixing dispatched to a CUDA kernel
     "trm_mixer_nomix": TRMMixerNoMix,  # M31: shared-readout, non-mixing control
     # M32 controls: split M31's Δ(nomix−ff) into readout / channel-independence / weight-sharing.

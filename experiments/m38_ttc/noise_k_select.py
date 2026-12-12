@@ -33,6 +33,7 @@ import hashlib
 import json
 import pickle
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -44,6 +45,7 @@ import yaml
 import looptab.run as runner
 from looptab.config import ExperimentConfig
 from looptab.eval.metrics import delta_report
+from looptab.models.noise import relative_gaussian_noise
 from looptab.models.trm import RMSNorm
 
 BASE_CONFIG = "configs/experiments/m38a_sudoku9_baseline.yaml"
@@ -60,10 +62,8 @@ def _noise_hook(model_id):
         sigma = _TRAIN_SIGMA.get(model_id, 0.0) if module.training else _EVAL["sigma"]
         if sigma == 0.0:
             return None
-        rms = out.float().pow(2).mean(-1, keepdim=True).sqrt()
         gen = None if module.training else _EVAL["gen"]
-        eps = torch.randn(out.shape, device=out.device, generator=gen)
-        return (out.float() + sigma * rms * eps).to(out.dtype)
+        return relative_gaussian_noise(out, sigma, gen)
     return hook
 
 
@@ -176,6 +176,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=BASE_CONFIG)
     ap.add_argument("--arms", nargs="+", help="base arm labels to train from the config")
+    ap.add_argument("--resume", action="store_true", help="reuse complete seed evaluations")
     ap.add_argument("--jitter-sampling", action="store_true",
                     help="also sample STRM rates with Gaussian evaluation noise disabled")
     ap.add_argument("--n-givens", type=int, required=True)
@@ -233,8 +234,26 @@ def main():
     device = cfg.train.device
     units = _units().to(device)
 
+    source = git_sha()
+    out_dir = Path("results")
+    out_dir.mkdir(exist_ok=True)
+    if args.resume and (not source or source.endswith("-dirty")):
+        ap.error("--resume requires committed experiment code")
+    digest = hashlib.sha256(json.dumps(
+        [source, torch.__version__, cfg.model_dump(), vars(args)], sort_keys=True
+    ).encode()).hexdigest()[:24]
     per_seed = []
     for seed in args.seeds:
+        checkpoint = out_dir / f"strm_sampling_checkpoint_{digest}_{seed}.json"
+        if args.resume and checkpoint.exists():
+            rec = json.loads(checkpoint.read_text(encoding="utf-8"))
+            rec["sampled"] = {
+                key: {int(k): values for k, values in by_k.items()}
+                for key, by_k in rec["sampled"].items()
+            }
+            per_seed.append(rec)
+            print(f"seed {seed} restored from {checkpoint.name}", flush=True)
+            continue
         t0 = time.time()
         r, models, _, _ = runner.run_point(cfg, cfg.task.params, seed)
         _, test = runner.make_splits(
@@ -271,6 +290,13 @@ def main():
                     p, c = sample(m, X, R, 0.0, max(K_VALUES), seed, device, rate_jitter=True)
                     rec["sampled"][f"{lbl}|{R}|jitter"] = strategies(p, c, y, givens, units)
         per_seed.append(rec)
+        if args.resume:
+            with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", dir=out_dir, suffix=".json", delete=False
+            ) as stream:
+                json.dump(rec, stream)
+                temporary = Path(stream.name)
+            temporary.replace(checkpoint)
         best = max(rec["sampled"].items(), key=lambda kv: kv[1][32]["violation"][1])
         print(f"seed {seed} ({time.time() - t0:.0f}s) main EM "
               + " ".join(f"{k}={v['exact_match']:.3f}" for k, v in rec["main"].items())
@@ -279,10 +305,9 @@ def main():
 
     stamp = time.strftime("%Y%m%dT%H%M%S")
     tag = f"{args.tag}_g{args.n_givens}_{stamp}"
-    record = {"config": cfg.model_dump(), "script_args": vars(args), "git_sha": git_sha(),
+    record = {"config": cfg.model_dump(), "script_args": vars(args), "git_sha": source,
               "timestamp": stamp, "seeds": args.seeds, "per_seed": per_seed,
               "strm_deltas": _strm_deltas(per_seed, args.train_sigma)}
-    Path("results").mkdir(exist_ok=True)
     with open(f"results/{tag}.json", "w", encoding="utf-8") as f:
         json.dump(record, f, indent=1, default=str)
 

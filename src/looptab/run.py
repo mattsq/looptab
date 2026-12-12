@@ -38,6 +38,7 @@ from .eval.metrics import (
     subset_accuracy_baseline,
 )
 from .eval.strm_probe import probe_strm_bands
+from .models.noise import relative_gaussian_noise
 from .registry import get_model
 from .train.loop import (
     benchmark_train_steps,
@@ -112,7 +113,7 @@ def _build_model(
     # supervision can be ablated on the same axis for each.
     if arm.name in (
         "trm", "trm_decoupled", *mixer_family, "untied_stack", "untied_matched",
-        "untied_mixer", "untied_mixer_matched", "strm_mixer",
+        "untied_mixer", "untied_mixer_matched", "strm_mixer", "untied_strm_matched",
     ):
         kwargs["deep_supervision"] = arm.deep_supervision
     # M18 ingredients 3 & 4 live in the recurrent core (TRM); pass them only to arms that
@@ -135,7 +136,7 @@ def _build_model(
     if arm.name in ("untied_mixer", "untied_mixer_matched"):  # M24e: mixing-matched §4b controls
         kwargs["use_rmsnorm"] = arm.use_rmsnorm
         kwargs["token_hidden"] = arm.token_hidden
-    if arm.name == "strm_mixer":
+    if arm.name in ("strm_mixer", "untied_strm_matched"):
         kwargs.update(
             token_hidden=arm.token_hidden,
             rate_profile=arm.rate_profile,
@@ -143,7 +144,20 @@ def _build_model(
             rate_jitter=arm.rate_jitter,
             readout_band=arm.readout_band,
         )
-    return get_model(arm.name, **kwargs)
+    model = get_model(arm.name, **kwargs)
+    if arm.step_noise_sigma:
+        if arm.name == "strm_mixer":
+            step_out = model.step_out
+        elif arm.name == "trm_mixer" and arm.use_rmsnorm:
+            step_out = model.norm
+        else:
+            raise ValueError("step_noise_sigma requires strm_mixer or a trm_mixer with RMSNorm.")
+
+        def train_noise(module, _inputs, out):
+            return relative_gaussian_noise(out, arm.step_noise_sigma) if module.training else None
+
+        step_out.register_forward_hook(train_noise)
+    return model
 
 
 def _compile_model(m):
@@ -933,7 +947,10 @@ def run_extrapolation_point(
         # M36c: with ``unroll_untied`` the untied stacks are evaluated at min(R', depth) too.
         unrollable = ("trm", "trm_decoupled", "trm_mixer", "strm_mixer")
         if cfg.extrapolation is not None and cfg.extrapolation.unroll_untied:
-            unrollable += ("untied_stack", "untied_matched", "untied_mixer", "untied_mixer_matched")
+            unrollable += (
+                "untied_stack", "untied_matched", "untied_mixer", "untied_mixer_matched",
+                "untied_strm_matched",
+            )
         if arm.name in unrollable:
             for R in R_test_values:
                 point_results[(lbl, R)] = evaluate(
