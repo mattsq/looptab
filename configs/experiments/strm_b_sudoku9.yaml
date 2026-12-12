@@ -1,4 +1,4 @@
-# Phase 1. Replace the shared tau_max below with the validation pilot winner before running.
+# Phase 1. The validation pilot selected tau_max 16 by one correct cell over 32.
 task:
   name: sudoku
   params:
@@ -22,6 +22,7 @@ arms:
     n_steps: 8
     tau_max: &pilot_tau 16
     deep_supervision: true
+    strm_probe: true
     eval_every: 10
     eval_seeds: [0, 1, 2, 3]
   - name: strm_mixer

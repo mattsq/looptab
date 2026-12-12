@@ -1,8 +1,8 @@
 # Design: a single-state mixer update after Simpler TRM
 
-Status: the model and experiment entry points are implemented. The CUDA pilot selects
-the timescale before the held-out comparison. Written 2026-12-11 for item 5 of the December
-2026 literature review.
+Status: the model and experiment entry points are implemented. The CUDA pilot selected
+`tau_max = 16` before the held-out comparison. See the [experiment record](../../results/log/strm.md).
+Written 2026-12-11 for item 5 of the December 2026 literature review.
 Milestone number: to be assigned when it runs (parallel design threads may claim M39 to M41), so
 files here use the prefix `strm_`.
 
@@ -334,13 +334,13 @@ uv run pytest tests/test_strm.py tests/test_run.py -q
 
 # 1a. Pilot: choose tau_max on validation puzzles (seed 0 only)
 uv run python -m looptab.run --config configs/experiments/strm_a_pilot.yaml
-#     then write the chosen tau_max into strm_b_sudoku9.yaml and strm_c_carry.yaml
+#     the recorded pilot selected 16, now locked in the follow-up configs
 
 # 1b. Phase 1: nine arms, two difficulties, 8 seeds, per-step decoding
-uv run python -m looptab.run --config configs/experiments/strm_b_sudoku9.yaml
+uv run python -m looptab.run --config configs/experiments/strm_b_sudoku9.yaml --resume
 
 # 2. Phase 2: carried segments (n_givens = 26)
-uv run python -m looptab.run --config configs/experiments/strm_c_carry.yaml
+uv run python -m looptab.run --config configs/experiments/strm_c_carry.yaml --resume
 
 # 3. Phase 3: test-time compute (seed 0 already used by the pilot; report seeds 1-8)
 for g in 30 26; do
@@ -360,6 +360,8 @@ uv run python -m looptab.run --config configs/experiments/strm_d_nested.yaml
 The runner pins `num_threads = 1`, which the 3-D matrix multiplications in the mixer family need
 for bit-reproducibility, and writes `{config, metrics, seed, git SHA}` records to `results/`.
 Commit the code before running so that the recorded SHA has no `-dirty` suffix (§11.2 #20).
+The long sweeps use `--resume` to persist complete seeds. Relaunching with the same revision,
+config, and PyTorch version reuses those seed records and prints the original paired summary.
 
 ## 8. GPU-hour estimates
 

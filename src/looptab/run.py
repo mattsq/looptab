@@ -10,9 +10,11 @@ supervision stay unconfounded (§4/§8).
 import argparse
 import copy
 import csv
+import hashlib
 import json
 import subprocess
 import sys
+import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -35,6 +37,7 @@ from .eval.metrics import (
     persistence_baseline_mse,
     subset_accuracy_baseline,
 )
+from .eval.strm_probe import probe_strm_bands
 from .registry import get_model
 from .train.loop import (
     benchmark_train_steps,
@@ -737,6 +740,10 @@ def run_point(cfg: ExperimentConfig, task_params: dict, seed: int) -> tuple[dict
             # M9 coherence diagnostic (whole-row coherence vs raw token-acc); see eval.metrics.
             metrics["coherence_excess"] = test_metrics["coherence_excess"]
             metrics["mean_wrong_per_row"] = test_metrics["mean_wrong_per_row"]
+        if arm.strm_probe:
+            if arm.name != "strm_mixer":
+                raise ValueError("strm_probe requires the strm_mixer arm.")
+            metrics["strm_bands"] = probe_strm_bands(m_orig, train_loader, test_loader, device)
         if want_f1:
             # M20: micro/macro-F1 — the honest co-headline to EM on imbalanced multi-label.
             metrics["micro_f1"] = test_metrics["micro_f1"]
@@ -995,6 +1002,39 @@ def _compute_seeds(
         return list(ex.map(_compute_seed, [cfg] * len(seeds), [task_params] * len(seeds), seeds))
 
 
+def _checkpoint_seed(
+    cfg: ExperimentConfig, task_params: dict, seed: int, source: str,
+) -> tuple[dict, Optional[dict]]:
+    """Resume long serial sweeps from complete seed records at the same revision."""
+    key = json.dumps(
+        [source, torch.__version__, cfg.model_dump(mode="json"), task_params, seed], sort_keys=True
+    )
+    digest = hashlib.sha256(key.encode()).hexdigest()[:24]
+    directory = Path(cfg.results_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"seed_checkpoint_{digest}.json"
+    if path.exists():
+        record, encoded = json.loads(path.read_text(encoding="utf-8"))
+        extrap = None if encoded is None else {
+            int(depth): ({tuple(k): v for k, v in measures}, baseline)
+            for depth, (measures, baseline) in encoded.items()
+        }
+        return record, extrap
+
+    record, extrap = _compute_seed(cfg, task_params, seed)
+    encoded = None if extrap is None else {
+        depth: [list(measures.items()), baseline]
+        for depth, (measures, baseline) in extrap.items()
+    }
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=directory, suffix=".json", delete=False
+    ) as stream:
+        json.dump([record, encoded], stream)
+        temporary = Path(stream.name)
+    temporary.replace(path)
+    return record, extrap
+
+
 def _aggregate_extrapolation(
     all_seed_extrap: list[tuple[dict, dict]],
     labels: list[str],
@@ -1152,11 +1192,18 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
     parser.add_argument("--seed", type=int, default=None, help="override: run a single seed")
+    parser.add_argument("--resume", action="store_true",
+                        help="run seeds serially and reuse completed checkpoints at this revision")
     args = parser.parse_args()
 
     with open(args.config, encoding="utf-8") as f:
         raw = yaml.safe_load(f)
     cfg = ExperimentConfig(**raw)
+    checkpoint_source = _git_sha() if args.resume else None
+    if checkpoint_source is not None and (
+        not checkpoint_source or any(c not in "0123456789abcdef" for c in checkpoint_source)
+    ):
+        raise ValueError("--resume requires a clean Git revision for its seed checkpoints.")
 
     # Pin CPU threads before any tensor work. For the tiny models here, torch's default
     # (= core count) oversubscribes and is much slower than 1 thread, especially on
@@ -1190,7 +1237,10 @@ def main():
         all_seed_extrap = []
         # Seeds are independent (each self-reseeds), so they run serially or across a process
         # pool per `parallel_workers` — same results either way. Printing stays in seed order.
-        seed_outputs = _compute_seeds(cfg, task_params, seeds)
+        seed_outputs = (
+            (_checkpoint_seed(cfg, task_params, seed, checkpoint_source) for seed in seeds)
+            if checkpoint_source is not None else _compute_seeds(cfg, task_params, seeds)
+        )
         for seed, (r_rec, seed_extrap) in zip(seeds, seed_outputs):
             per_seed.append(r_rec)
             summary = "  ".join(f"{lbl}={r_rec[lbl]['accuracy']:.3f}" for lbl in labels)

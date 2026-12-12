@@ -1,4 +1,4 @@
-# Phase 2. Use the same pilot-selected tau_max as Phase 1.
+# Phase 2. Use the Phase 1 pilot's tau_max of 16.
 task:
   name: sudoku
   params:
@@ -68,6 +68,11 @@ train:
 
 budget_reference: trm_carry
 budget_tol: 0.05
+
+extrapolation:
+  param: null
+  T_values: [0]
+  R_values: [8, 16, 24, 32]
 
 seeds: [0, 1, 2, 3, 4, 5, 6, 7]
 parallel_workers: 1

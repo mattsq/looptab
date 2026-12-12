@@ -83,6 +83,7 @@ class ModelConfig(BaseModel):
     tau_max: float = Field(default=16.0, ge=1.0, allow_inf_nan=False)
     rate_jitter: float = Field(default=1.5, ge=1.0, allow_inf_nan=False)
     readout_band: Literal["slow", "all"] = "slow"
+    strm_probe: bool = False
     # Optional test-accuracy curve for standard classification training.
     eval_every: int | None = Field(default=None, ge=1)
     eval_seeds: list[int] | None = None

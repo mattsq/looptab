@@ -203,6 +203,7 @@ def main():
         arm.setdefault("label", arm["name"])
         arm.pop("eval_every", None)
         arm.pop("eval_seeds", None)
+        arm.pop("strm_probe", None)
     # Training noise is its own ingredient (it may just regularise), so every base arm named in
     # --noise-arms also gets a noise-trained copy: the controls see the same training noise.
     noisy = {}
@@ -312,7 +313,10 @@ def main():
 
 
 def _ms(v):
-    return float(np.nanmean(v)), float(np.nanstd(v))
+    finite = v[np.isfinite(v)]
+    if len(finite) == 0:
+        return float("nan"), float("nan")
+    return float(finite.mean()), float(finite.std())
 
 
 def _strm_deltas(per_seed, train_sigmas):
@@ -338,11 +342,22 @@ def _strm_deltas(per_seed, train_sigmas):
             if reference not in per_seed[0]["sampled"]:
                 continue
             for strategy in ("confidence", "violation"):
+                scores = [row["sampled"][key][32][strategy][1] for row in per_seed]
                 comparisons[f"{strm}-{trm}|{sigma}|{strategy}"] = delta_report(
-                    [row["sampled"][key][32][strategy][1] for row in per_seed],
+                    scores,
                     [row["sampled"][reference][32][strategy][1] for row in per_seed],
                     label="exact_match",
                 )
+                comparisons[f"{strm}|{sigma}-det512|{strategy}"] = delta_report(
+                    scores, [row["det"][strm_det][1] for row in per_seed], label="exact_match",
+                )
+                gaussian = f"{strm}|16|0.4"
+                if sigma == "jitter" and gaussian in per_seed[0]["sampled"]:
+                    comparisons[f"{strm}|jitter-gaussian|{strategy}"] = delta_report(
+                        scores,
+                        [row["sampled"][gaussian][32][strategy][1] for row in per_seed],
+                        label="exact_match",
+                    )
     return comparisons
 
 

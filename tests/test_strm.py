@@ -6,7 +6,7 @@ import torch
 from looptab.config import ExperimentConfig, ModelConfig
 from looptab.models.mixer import TRMMixer
 from looptab.models.strm import STRMMixer, _strm_params
-from looptab.run import _build_model, run_point
+from looptab.run import _build_model, _checkpoint_seed, run_point
 from looptab.train.loop import train, train_deep_supervision
 
 
@@ -138,7 +138,7 @@ def test_runner_carry_and_epoch_curve():
         task=dict(name="iterated", params=dict(w=6, T=1), n_train=12, n_test=8),
         arms=[
             ModelConfig(name="strm_mixer", label="curve", latent_dim=8, hidden_dim=12,
-                        n_steps=2, eval_every=1, eval_seeds=[1]),
+                        n_steps=2, eval_every=1, eval_seeds=[1], strm_probe=True),
             ModelConfig(name="strm_mixer", label="plain", latent_dim=8, hidden_dim=12, n_steps=2),
             ModelConfig(name="strm_mixer", label="carry", latent_dim=8, hidden_dim=12,
                         n_steps=2, n_sup=2),
@@ -149,8 +149,36 @@ def test_runner_carry_and_epoch_curve():
     results, models, _, _ = run_point(cfg, cfg.task.params, seed=1)
     assert results["curve"]["test_accuracy_by_epoch"][2] == results["curve"]["accuracy"]
     assert results["carry"]["n_params"] == results["plain"]["n_params"]
+    bands = results["curve"]["strm_bands"]
+    assert set(bands) == {"fast", "slow"}
+    assert all(0 <= band["probe_accuracy"] <= 1 for band in bands.values())
+    assert all(len(band["mean_absolute_change_by_step"]) == 2 for band in bands.values())
     assert all(torch.equal(t, models["plain"].state_dict()[k])
                for k, t in models["curve"].state_dict().items())
+
+
+def test_seed_checkpoint_round_trip(tmp_path, monkeypatch):
+    cfg = ExperimentConfig(
+        task=dict(name="linear"),
+        arms=[ModelConfig(name="trm"), ModelConfig(name="ff_matched")],
+        train={},
+        results_dir=str(tmp_path),
+    )
+    payload = (
+        {"seed": 2, "baseline": 0.5},
+        {0: ({("trm", 2): {"accuracy": 0.5}}, {"accuracy": 0.5})},
+    )
+    observed = []
+
+    def compute(*args):
+        observed.append(args[-1])
+        return payload
+
+    monkeypatch.setattr("looptab.run._compute_seed", compute)
+    assert _checkpoint_seed(cfg, {}, 2, "abcdef") == payload
+    assert _checkpoint_seed(cfg, {}, 2, "abcdef") == payload
+    assert _checkpoint_seed(cfg, {}, 2, "abcabc") == payload
+    assert observed == [2, 2]
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
