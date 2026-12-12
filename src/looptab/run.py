@@ -109,7 +109,7 @@ def _build_model(
     # supervision can be ablated on the same axis for each.
     if arm.name in (
         "trm", "trm_decoupled", *mixer_family, "untied_stack", "untied_matched",
-        "untied_mixer", "untied_mixer_matched",
+        "untied_mixer", "untied_mixer_matched", "strm_mixer",
     ):
         kwargs["deep_supervision"] = arm.deep_supervision
     # M18 ingredients 3 & 4 live in the recurrent core (TRM); pass them only to arms that
@@ -132,6 +132,14 @@ def _build_model(
     if arm.name in ("untied_mixer", "untied_mixer_matched"):  # M24e: mixing-matched §4b controls
         kwargs["use_rmsnorm"] = arm.use_rmsnorm
         kwargs["token_hidden"] = arm.token_hidden
+    if arm.name == "strm_mixer":
+        kwargs.update(
+            token_hidden=arm.token_hidden,
+            rate_profile=arm.rate_profile,
+            tau_max=arm.tau_max,
+            rate_jitter=arm.rate_jitter,
+            readout_band=arm.readout_band,
+        )
     return get_model(arm.name, **kwargs)
 
 
@@ -463,6 +471,17 @@ def run_point(cfg: ExperimentConfig, task_params: dict, seed: int) -> tuple[dict
         speed_mode_used = _speed_mode_label(arm_amp, arm_cuda_graph)
         speed_timings: dict[str, float] | None = None
         standard_path = curriculum is None and not arm.use_act and arm.n_sup <= 1 and not stable
+        eval_every = arm.eval_every if arm.eval_seeds is None or seed in arm.eval_seeds else None
+        if eval_every is not None and (not standard_path or regression or arm.ema_decay is not None):
+            raise ValueError("eval_every requires standard classification training without EMA.")
+        epoch_accuracy = {}
+
+        def record_epoch(epoch: int) -> None:
+            if eval_every is not None and epoch % eval_every == 0:
+                # Even an unshuffled test loader consumes CPU RNG on iterator creation.
+                # Keep the evaluation out of the training batches' RNG stream.
+                with torch.random.fork_rng(devices=[]):
+                    epoch_accuracy[epoch] = accuracy(m, test_loader, device)
         if cfg.train.speed == "auto":
             if torch.device(device).type != "cuda":
                 # Both knobs are inert on CPU, so there is nothing to choose between; say so
@@ -568,7 +587,7 @@ def run_point(cfg: ExperimentConfig, task_params: dict, seed: int) -> tuple[dict
         elif arm.n_sup > 1:
             # M18 ingredient 1: canonical TRM deep supervision (N_sup detached-carry passes).
             # Coupled depth (if any) flows in as n_steps so each pass unrolls to the task T.
-            if arm.name not in ("trm", "trm_decoupled", "trm_mixer"):
+            if arm.name not in ("trm", "trm_decoupled", "trm_mixer", "strm_mixer"):
                 # train_deep_supervision needs the init_state/return_state/n_steps forward API;
                 # TRM, TRMDecoupled AND TRMMixer all expose it (the mixer carries a per-cell (z,a)
                 # state that detaches element-wise exactly like the flat loop's — M29 re-test of the
@@ -577,7 +596,7 @@ def run_point(cfg: ExperimentConfig, task_params: dict, seed: int) -> tuple[dict
                 # than an opaque TypeError (review fix S3).
                 raise ValueError(
                     f"arm '{arm.resolved_label()}' (name '{arm.name}') sets n_sup>1, but only "
-                    "'trm'/'trm_decoupled'/'trm_mixer' support the detached-carry routine "
+                    "'trm'/'trm_decoupled'/'trm_mixer'/'strm_mixer' support the detached-carry routine "
                     "(init_state/return_state)."
                 )
             train_deep_supervision(
@@ -639,6 +658,7 @@ def run_point(cfg: ExperimentConfig, task_params: dict, seed: int) -> tuple[dict
                 cuda_graph_tail=cfg.train.cuda_graph_tail,
                 amp_static_loss_scale=cfg.train.amp_static_loss_scale,
                 microbatch_size=microbatch_size,
+                on_epoch_end=record_epoch if eval_every is not None else None,
             )
         # Training and evaluation have substantially different allocation shapes in the
         # high-channel forecasting runs (AMP microbatches vs fp32 eval batches).  Free only
@@ -710,6 +730,8 @@ def run_point(cfg: ExperimentConfig, task_params: dict, seed: int) -> tuple[dict
             metrics["speed_timings_s"] = speed_timings
         if arm.use_act and "avg_segments" in test_metrics:
             metrics["avg_segments"] = test_metrics["avg_segments"]  # adaptive-compute diagnostic
+        if epoch_accuracy:
+            metrics["test_accuracy_by_epoch"] = epoch_accuracy
         if multi_output:
             metrics["exact_match"] = test_metrics["exact_match"]
             # M9 coherence diagnostic (whole-row coherence vs raw token-acc); see eval.metrics.
@@ -902,7 +924,7 @@ def run_extrapolation_point(
 
         # recurrent arms (TRM, the decoupled variant, and the M27 mixer) can be unrolled to R'
         # M36c: with ``unroll_untied`` the untied stacks are evaluated at min(R', depth) too.
-        unrollable = ("trm", "trm_decoupled", "trm_mixer")
+        unrollable = ("trm", "trm_decoupled", "trm_mixer", "strm_mixer")
         if cfg.extrapolation is not None and cfg.extrapolation.unroll_untied:
             unrollable += ("untied_stack", "untied_matched", "untied_mixer", "untied_mixer_matched")
         if arm.name in unrollable:

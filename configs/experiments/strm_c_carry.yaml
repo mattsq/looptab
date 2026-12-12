@@ -1,0 +1,74 @@
+# Phase 2. Use the same pilot-selected tau_max as Phase 1.
+task:
+  name: sudoku
+  params:
+    size: 9
+    n_givens: 26
+  n_train: 4000
+  n_test: 500
+  task_seed: 42
+  train_sample_seed: 1
+  test_sample_seed: 2
+
+arms:
+  - name: strm_mixer
+    label: strm_carry
+    hidden_dim: 372
+    latent_dim: 372
+    token_hidden: 64
+    n_steps: 8
+    tau_max: &pilot_tau 16
+    deep_supervision: true
+    n_sup: 4
+    n_sup_carry: true
+  - name: strm_mixer
+    label: strm_restart
+    hidden_dim: 372
+    latent_dim: 372
+    token_hidden: 64
+    n_steps: 8
+    tau_max: *pilot_tau
+    deep_supervision: true
+    n_sup: 4
+    n_sup_carry: false
+  - name: trm_mixer
+    label: trm_carry
+    hidden_dim: 370
+    latent_dim: 370
+    token_hidden: 64
+    n_steps: 8
+    use_rmsnorm: true
+    deep_supervision: true
+    n_sup: 4
+    n_sup_carry: true
+  - name: trm_mixer
+    label: trm_restart
+    hidden_dim: 370
+    latent_dim: 370
+    token_hidden: 64
+    n_steps: 8
+    use_rmsnorm: true
+    deep_supervision: true
+    n_sup: 4
+    n_sup_carry: false
+
+deltas:
+  - [strm_carry, strm_restart]
+  - [trm_carry, trm_restart]
+  - [strm_carry, trm_carry]
+  - [strm_restart, trm_restart]
+
+train:
+  epochs: 100
+  lr: 1e-3
+  weight_decay: 1e-4
+  batch_size: 256
+  device: cuda
+  amp: true
+
+budget_reference: trm_carry
+budget_tol: 0.05
+
+seeds: [0, 1, 2, 3, 4, 5, 6, 7]
+parallel_workers: 1
+results_dir: results

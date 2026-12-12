@@ -78,6 +78,14 @@ class ModelConfig(BaseModel):
     # from the step's readout: "soft" = P(class 1), "hard" = 0/1 with a straight-through gradient.
     # Requires cell_dim == 1 and num_classes == 2 (binary per-cell state, e.g. `iterated`).
     state_bottleneck: Literal["none", "soft", "hard"] = "none"
+    # STRM: fixed channel rates, per-puzzle rate jitter, and the readout slice.
+    rate_profile: Literal["log", "single", "none"] = "log"
+    tau_max: float = Field(default=16.0, ge=1.0, allow_inf_nan=False)
+    rate_jitter: float = Field(default=1.5, ge=1.0, allow_inf_nan=False)
+    readout_band: Literal["slow", "all"] = "slow"
+    # Optional test-accuracy curve for standard classification training.
+    eval_every: int | None = Field(default=None, ge=1)
+    eval_seeds: list[int] | None = None
     # M7: mix weight between the progressive term and the standard full-T term in the
     # progressive loss: L = alpha·L_progressive + (1−alpha)·L_full. Deep Thinking keeps both
     # (the full term anchors the model so it doesn't collapse). Only used by progressive ds_modes.

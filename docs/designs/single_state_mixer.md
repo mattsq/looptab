@@ -1,7 +1,8 @@
 # Design: a single-state mixer update after Simpler TRM
 
-Status: design only, not implemented and not run. Written 2026-12-11 for item 5 of the December
-2026 literature review. Runs need a CUDA machine; every command below assumes one.
+Status: the model and experiment entry points are implemented. The CUDA pilot selects
+the timescale before the held-out comparison. Written 2026-12-11 for item 5 of the December
+2026 literature review.
 Milestone number: to be assigned when it runs (parallel design threads may claim M39 to M41), so
 files here use the prefix `strm_`.
 
@@ -346,6 +347,7 @@ for g in 30 26; do
   uv run python experiments/m38_ttc/noise_k_select.py \
       --config configs/experiments/strm_b_sudoku9.yaml \
       --n-givens $g --seeds 1 2 3 4 5 6 7 8 \
+      --arms trm_mixer strm_mixer \
       --noise-arms trm_mixer strm_mixer --train-sigma 0.3 \
       --eval-sigma 0.4 --sample-R 16 --jitter-sampling \
       --tag strm_ttc_g$g

@@ -1121,6 +1121,12 @@ file and one index row, not here.
 
 ### 11.3 Open work
 
+- **Single-state mixer (STRM, PR #40).** The opt-in `strm_mixer` arm uses a per-channel moving
+  average, fixed slow-band readout, and per-puzzle rate jitter that persists across carried passes.
+  The Sudoku pilot, matched evaluation, carry, and sampling recipes are in
+  `docs/designs/single_state_mixer.md`. Select the timescale on the pilot puzzles before running
+  the held-out Sudoku comparison.
+
 - **Test-time compute on 9×9 Sudoku (M38, in progress; §11.2 #24–#25).** M38a baseline and M38b
   (noise + K samples + selection, `experiments/m38_ttc/`) DONE. Next: M38c, learned memory tokens
   in the mixing axis; a learned selection head (Q-head) compared against confidence selection (the
