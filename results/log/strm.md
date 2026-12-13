@@ -1,5 +1,17 @@
 # STRM single-state Sudoku mixer
 
+## Coverage of the revised design
+
+The four original phases are complete. [Section 9 of the design](../../docs/designs/single_state_mixer.md)
+added three comparisons that remain open. The STRM carry runs used jitter 1.5, the
+matched untied run used only the log rate profile, and the noise-trained TRM control
+on Phase 1 seeds 0–7 measured eight steps only. The jitter-free STRM pair, untied
+`rate_profile: none` arm and 64-step noise control on seeds 0–7 remain unrun.
+
+The sampling sweep gives a separate paired 64-step comparison on seeds 1–8.
+At 30 and 26 clues, deterministic whole-grid exact match was 0.5210 and 0.27775
+for noise-trained TRM versus 0.5135 and 0.24575 for plain STRM.
+
 ## Validation pilot
 
 The four rate settings trained on the RTX 2070 with PyTorch 2.2.2+cu121, fp16 AMP, and
@@ -90,8 +102,11 @@ across eight seeds and compares the same inference depth.
 | TRM | 32 | +0.07073 ± 0.02888 | +0.21950 ± 0.13658 |
 
 All accuracy contrasts and the two 32-step EM contrasts are 8/0 (paired sign
-`p = .0078`). At eight steps, the EM split is 8/0 for STRM and 7/1 for TRM. Carry
-helps both architectures in this setup. The run record was produced at `557f0d1`.
+`p = .0078`). At eight steps, the EM split is 8/0 for STRM and 7/1 for TRM.
+Carry helps TRM. Both STRM arms used `rate_jitter: 1.5`. Carry held one exponent
+across all four segments while restart drew a fresh exponent each time. The STRM
+delta therefore combines state carry with a change in training noise. The run
+record was produced at `557f0d1`.
 [Carry curves](../strm_c_carry_20261213T121408_curve.csv) ·
 [Paired carry deltas by depth](../strm_c_carry_20261213T121408_extrapolation_deltas.csv)
 

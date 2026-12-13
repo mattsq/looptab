@@ -1126,7 +1126,8 @@ file and one index row, not here.
     0.5125 and 0.2555 exact match, against 0.2375 and 0.0920 for TRM (8/0 both).
     The tied STRM beats the budget-matched untied STRM at eight steps (8/0 both).
     Training the original TRM with Gaussian noise closes most of the eight-step gap.
-    Carry helps both architectures. Gaussian sampling beats rate-jitter sampling,
+    Carry helps TRM. The STRM contrast also changes how often rate jitter is sampled,
+    so isolating carry requires a jitter-free rerun. Gaussian sampling beats rate-jitter sampling,
     and noise-trained STRM and TRM have similar confidence-selected EM at 26 clues.
     The default-promotion criterion is unmet. The optional nested-convergence run
     at 4,000 training rows gives +0.065 and +0.074 whole-row exact match at widths 24
