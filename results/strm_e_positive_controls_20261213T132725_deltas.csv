@@ -1,0 +1,13 @@
+config,delta,metric,delta_mean,delta_std,n_seeds,sign_pos,sign_neg,sign_p,n_near_tie,sign_p_robust
+n_givens=30,untied_strm_matched-ff_matched,accuracy,0.3965895061728395,0.00463336357359261,8,8,0,0.0078125,0,0.0078125
+n_givens=30,untied_strm_matched-ff_matched,exact_match,0.01575,0.005175491695067656,8,8,0,0.0078125,0,0.0078125
+n_givens=30,untied_strm_matched-ff_matched,coherence_excess,0.015749862461058348,0.005175502080747467,8,8,0,0.0078125,0,0.0078125
+n_givens=30,trm_training_noise-ff_matched,accuracy,0.4534135802469136,0.005944778213445361,8,8,0,0.0078125,0,0.0078125
+n_givens=30,trm_training_noise-ff_matched,exact_match,0.12325,0.019418327131126116,8,8,0,0.0078125,0,0.0078125
+n_givens=30,trm_training_noise-ff_matched,coherence_excess,0.12321896719512311,0.019409468346188393,8,8,0,0.0078125,0,0.0078125
+n_givens=26,untied_strm_matched-ff_matched,accuracy,0.34344753086419755,0.003851669545271973,8,8,0,0.0078125,0,0.0078125
+n_givens=26,untied_strm_matched-ff_matched,exact_match,0.0005,0.0009258200997725515,8,2,0,0.5,6,0.5
+n_givens=26,untied_strm_matched-ff_matched,coherence_excess,0.0004999999828329234,0.0009258200979029755,8,2,6,0.2890625,6,0.5
+n_givens=26,trm_training_noise-ff_matched,accuracy,0.40440432098765433,0.0035623816871881374,8,8,0,0.0078125,0,0.0078125
+n_givens=26,trm_training_noise-ff_matched,exact_match,0.0135,0.0033380918415851202,8,8,0,0.0078125,0,0.0078125
+n_givens=26,trm_training_noise-ff_matched,coherence_excess,0.01349998969408053,0.0033380910364426866,8,8,0,0.0078125,0,0.0078125

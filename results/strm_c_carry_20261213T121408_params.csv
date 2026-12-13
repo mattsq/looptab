@@ -1,0 +1,5 @@
+config,arm,n_params,ref_params,ratio,role,within_tol
+single,strm_carry,324862,325762,0.9972,matched,True
+single,strm_restart,324862,325762,0.9972,matched,True
+single,trm_carry,325762,325762,1.0000,reference,True
+single,trm_restart,325762,325762,1.0000,matched,True

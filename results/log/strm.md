@@ -75,3 +75,69 @@ At steps 1 and 8, their mean absolute change is 0.195 and 0.071 at 30 clues, aga
 
 The accuracy result triggers the matched untied STRM and noise-trained TRM controls.
 The tied STRM comparison uses the saved Phase 1 scores on the same puzzles and seeds.
+
+## Carry ablation at 26 clues
+
+Both training arms received four supervised segments per puzzle. Carry passes the
+detached state between segments and restart resets the state. Each contrast is paired
+across eight seeds and compares the same inference depth.
+
+| Architecture | Inference steps | Cell accuracy Δ, carry − restart | Whole-grid EM Δ |
+| --- | ---: | ---: | ---: |
+| STRM | 8 | +0.03133 ± 0.00409 | +0.02300 ± 0.00956 |
+| TRM | 8 | +0.04170 ± 0.01147 | +0.01450 ± 0.01073 |
+| STRM | 32 | +0.08051 ± 0.01889 | +0.29925 ± 0.03961 |
+| TRM | 32 | +0.07073 ± 0.02888 | +0.21950 ± 0.13658 |
+
+All accuracy contrasts and the two 32-step EM contrasts are 8/0 (paired sign
+`p = .0078`). At eight steps, the EM split is 8/0 for STRM and 7/1 for TRM. Carry
+helps both architectures in this setup. The run record was produced at `557f0d1`.
+[Carry curves](../strm_c_carry_20261213T121408_curve.csv) ·
+[Paired carry deltas by depth](../strm_c_carry_20261213T121408_extrapolation_deltas.csv)
+
+## Matched untied and training-noise controls
+
+The follow-up paired new control runs at `45ac753` against the saved Phase 1 STRM scores
+at eight steps. The two runs share the training recipe, puzzle split seeds, and eight
+outer seeds. The untied STRM uses one independently trained block per step and a
+narrower state to match the parameter budget.
+
+| STRM minus control | 30-clue cell accuracy Δ | 26-clue cell accuracy Δ |
+| --- | ---: | ---: |
+| Matched untied STRM | +0.05857 ± 0.01050 (8/0) | +0.06539 ± 0.00817 (8/0) |
+| Gaussian noise-trained TRM | +0.00175 ± 0.00885 (5/3) | +0.00443 ± 0.00600 (6/2) |
+
+The tied arm beat the matched untied arm at both clue counts (paired sign
+`p = .0078`). The noise-trained TRM comparison falls short of the plan's criterion
+at both clue counts, so the default-architecture promotion criterion is unmet.
+[Control curves](../strm_e_positive_controls_20261213T132725_curve.csv) ·
+[Parameter audit](../strm_e_positive_controls_20261213T132725_params.csv)
+
+## Test-time sampling
+
+Each clue count used eight seeds (1–8) at `45ac753`. The table shows mean whole-grid
+exact match. Sampling uses 32 attempts at 16 steps each with confidence selection and
+Gaussian noise of 0.4. Deterministic inference uses 512 steps, the same total number
+of steps within each arm.
+
+| Clues | Arm | Deterministic at 512 steps | Gaussian sampling |
+| ---: | --- | ---: | ---: |
+| 30 | STRM | 0.52600 | 0.79625 |
+| 30 | Gaussian noise-trained STRM | 0.59450 | 0.76300 |
+| 30 | Gaussian noise-trained TRM | 0.52225 | 0.72975 |
+| 26 | STRM | 0.25925 | 0.47550 |
+| 26 | Gaussian noise-trained STRM | 0.36675 | 0.53725 |
+| 26 | Gaussian noise-trained TRM | 0.28025 | 0.53100 |
+
+With Gaussian training noise on both arms, STRM's deterministic EM advantage is
++0.07225 ± 0.04334 at 30 clues (7/1) and +0.08650 ± 0.03356 at 26 (8/0).
+With confidence-selected Gaussian sampling, the corresponding deltas are
++0.03325 ± 0.03500 and +0.00625 ± 0.06245 (6/2 both, `p = .2891`).
+For plain STRM at 30 clues, the sampling gain over noise-trained TRM is
++0.06650 ± 0.05104 (6/1 with one tie, `p = .125`).
+
+Sampling with Gaussian noise beats sampling the STRM update rates for confidence
+selection in all eight seeds at both difficulties, with and without Gaussian
+training noise (`p = .0078` for each contrast). The optional nested-convergence
+probe was left outside this run. [30-clue sampling summary](../strm_ttc_g30_g30_20261213T151010_summary.csv) ·
+[26-clue sampling summary](../strm_ttc_g26_g26_20261213T165921_summary.csv)

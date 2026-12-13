@@ -1124,8 +1124,11 @@ file and one index row, not here.
     both). The replacement-update STRM retains the eight-step gain. Multi-rate averaging
     adds no consistent improvement in this comparison. At 64 steps the full STRM reaches
     0.5125 and 0.2555 exact match, against 0.2375 and 0.0920 for TRM (8/0 both).
-    Untied STRM, Gaussian training noise, carry, and sampling follow-ups are in flight.
-    Details and paired tables in `results/log/strm.md`.
+    The tied STRM beats the budget-matched untied STRM at eight steps (8/0 both).
+    Training the original TRM with Gaussian noise closes most of the eight-step gap.
+    Carry helps both architectures. Gaussian sampling beats rate-jitter sampling,
+    and noise-trained STRM and TRM have similar confidence-selected EM at 26 clues.
+    The default-promotion criterion is unmet. Details in `results/log/strm.md`.
 
 ### 11.3 Open work
 
@@ -1133,8 +1136,8 @@ file and one index row, not here.
   average, fixed slow-band readout, and per-puzzle rate jitter that persists across carried passes.
   The Sudoku pilot, matched evaluation, carry, and sampling recipes are in
   `docs/designs/single_state_mixer.md`. The validation pilot selected `tau_max=16`, one cell
-  ahead of 32 across both clue counts. Phase 1 passed H1. Carry, sampling, and two
-  follow-up controls are in progress (`results/log/strm.md`).
+  ahead of 32 across both clue counts. The Sudoku runs and controls are complete.
+  The optional nested-convergence probe remains open (`results/log/strm.md`).
 
 - **Test-time compute on 9×9 Sudoku (M38, in progress; §11.2 #24–#25).** M38a baseline and M38b
   (noise + K samples + selection, `experiments/m38_ttc/`) DONE. Next: M38c, learned memory tokens
