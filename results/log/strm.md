@@ -139,5 +139,33 @@ For plain STRM at 30 clues, the sampling gain over noise-trained TRM is
 Sampling with Gaussian noise beats sampling the STRM update rates for confidence
 selection in all eight seeds at both difficulties, with and without Gaussian
 training noise (`p = .0078` for each contrast). The optional nested-convergence
-probe was left outside this run. [30-clue sampling summary](../strm_ttc_g30_g30_20261213T151010_summary.csv) ·
+probe is reported separately below. [30-clue sampling summary](../strm_ttc_g30_g30_20261213T151010_summary.csv) ·
 [26-clue sampling summary](../strm_ttc_g26_g26_20261213T165921_summary.csv)
+
+## Nested convergence
+
+The optional sweep used eight seeds at each ring width, 4,000 training rows, a
+block width of 8, inner rule 13 and outer rule 79. It ran at `ff09428`, with 100
+epochs and eight steps per recurrent arm. All models were within 4.4% of the tied
+TRM mixer parameter budget.
+
+| Ring width | STRM whole-row EM | TRM whole-row EM | Matched untied mixer EM | Matched MLP EM |
+| ---: | ---: | ---: | ---: | ---: |
+| 24 | 0.85587 | 0.79087 | 0.80925 | 0.71500 |
+| 32 | 0.77638 | 0.70250 | 0.66450 | 0.56688 |
+
+STRM minus tied TRM is **+0.06500 ± 0.03245 EM** at width 24 and **+0.07388 ±
+0.03235** at width 32. Cell accuracy rises by +0.02162 ± 0.01150 and +0.02097 ±
+0.00870. STRM also gains +0.04662 ± 0.01612 and +0.11188 ± 0.04231 EM over the
+untied mixer, and +0.14088 ± 0.03055 and +0.20950 ± 0.04042 EM over the MLP.
+Every accuracy and EM contrast is 8/0 at both widths (paired sign `p = .0078`
+with the near-tie guard).
+
+Training cell accuracy was similar for STRM and tied TRM (0.9937 versus 0.9931
+at width 24, and 0.9907 versus 0.9909 at width 32). The sweep tests the full
+single-state reformulation at the 4,000-row budget. It leaves the individual
+effects of rate averaging, jitter, and the other architecture changes unresolved.
+The earlier evidence that more data solves the task still governs the H/L build
+gate. [Nested-convergence curves](../strm_d_nested_20261213T184652_curve.csv) ·
+[Paired deltas](../strm_d_nested_20261213T184652_deltas.csv) ·
+[Parameter audit](../strm_d_nested_20261213T184652_params.csv)

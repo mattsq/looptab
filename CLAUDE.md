@@ -1128,16 +1128,12 @@ file and one index row, not here.
     Training the original TRM with Gaussian noise closes most of the eight-step gap.
     Carry helps both architectures. Gaussian sampling beats rate-jitter sampling,
     and noise-trained STRM and TRM have similar confidence-selected EM at 26 clues.
-    The default-promotion criterion is unmet. Details in `results/log/strm.md`.
+    The default-promotion criterion is unmet. The optional nested-convergence run
+    at 4,000 training rows gives +0.065 and +0.074 whole-row exact match at widths 24
+    and 32 (8/0 both) over tied TRM. This is a full-architecture contrast. The H/L
+    build gate still requires evidence specific to timescales. Details in `results/log/strm.md`.
 
 ### 11.3 Open work
-
-- **Single-state mixer (STRM, PR #40).** The opt-in `strm_mixer` arm uses a per-channel moving
-  average, fixed slow-band readout, and per-puzzle rate jitter that persists across carried passes.
-  The Sudoku pilot, matched evaluation, carry, and sampling recipes are in
-  `docs/designs/single_state_mixer.md`. The validation pilot selected `tau_max=16`, one cell
-  ahead of 32 across both clue counts. The Sudoku runs and controls are complete.
-  The optional nested-convergence probe remains open (`results/log/strm.md`).
 
 - **Test-time compute on 9×9 Sudoku (M38, in progress; §11.2 #24–#25).** M38a baseline and M38b
   (noise + K samples + selection, `experiments/m38_ttc/`) DONE. Next: M38c, learned memory tokens

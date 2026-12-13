@@ -1,6 +1,6 @@
 # Design: a single-state mixer update after Simpler TRM
 
-Status: the model and experiment entry points are implemented. The CUDA pilot selected
+Status: implementation and all four experiment phases are complete. The CUDA pilot selected
 `tau_max = 16` before the held-out comparison. See the [experiment record](../../results/log/strm.md).
 Written 2026-12-11 for item 5 of the December 2026 literature review.
 Milestone number: to be assigned when it runs (parallel design threads may claim M39 to M41), so
