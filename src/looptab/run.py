@@ -10,9 +10,11 @@ supervision stay unconfounded (§4/§8).
 import argparse
 import copy
 import csv
+import hashlib
 import json
 import subprocess
 import sys
+import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -35,6 +37,8 @@ from .eval.metrics import (
     persistence_baseline_mse,
     subset_accuracy_baseline,
 )
+from .eval.strm_probe import probe_strm_bands
+from .models.noise import relative_gaussian_noise
 from .registry import get_model
 from .train.loop import (
     benchmark_train_steps,
@@ -109,7 +113,7 @@ def _build_model(
     # supervision can be ablated on the same axis for each.
     if arm.name in (
         "trm", "trm_decoupled", *mixer_family, "untied_stack", "untied_matched",
-        "untied_mixer", "untied_mixer_matched",
+        "untied_mixer", "untied_mixer_matched", "strm_mixer", "untied_strm_matched",
     ):
         kwargs["deep_supervision"] = arm.deep_supervision
     # M18 ingredients 3 & 4 live in the recurrent core (TRM); pass them only to arms that
@@ -132,7 +136,28 @@ def _build_model(
     if arm.name in ("untied_mixer", "untied_mixer_matched"):  # M24e: mixing-matched §4b controls
         kwargs["use_rmsnorm"] = arm.use_rmsnorm
         kwargs["token_hidden"] = arm.token_hidden
-    return get_model(arm.name, **kwargs)
+    if arm.name in ("strm_mixer", "untied_strm_matched"):
+        kwargs.update(
+            token_hidden=arm.token_hidden,
+            rate_profile=arm.rate_profile,
+            tau_max=arm.tau_max,
+            rate_jitter=arm.rate_jitter,
+            readout_band=arm.readout_band,
+        )
+    model = get_model(arm.name, **kwargs)
+    if arm.step_noise_sigma:
+        if arm.name == "strm_mixer":
+            step_out = model.step_out
+        elif arm.name == "trm_mixer" and arm.use_rmsnorm:
+            step_out = model.norm
+        else:
+            raise ValueError("step_noise_sigma requires strm_mixer or a trm_mixer with RMSNorm.")
+
+        def train_noise(module, _inputs, out):
+            return relative_gaussian_noise(out, arm.step_noise_sigma) if module.training else None
+
+        step_out.register_forward_hook(train_noise)
+    return model
 
 
 def _compile_model(m):
@@ -463,6 +488,17 @@ def run_point(cfg: ExperimentConfig, task_params: dict, seed: int) -> tuple[dict
         speed_mode_used = _speed_mode_label(arm_amp, arm_cuda_graph)
         speed_timings: dict[str, float] | None = None
         standard_path = curriculum is None and not arm.use_act and arm.n_sup <= 1 and not stable
+        eval_every = arm.eval_every if arm.eval_seeds is None or seed in arm.eval_seeds else None
+        if eval_every is not None and (not standard_path or regression or arm.ema_decay is not None):
+            raise ValueError("eval_every requires standard classification training without EMA.")
+        epoch_accuracy = {}
+
+        def record_epoch(epoch: int) -> None:
+            if eval_every is not None and epoch % eval_every == 0:
+                # Even an unshuffled test loader consumes CPU RNG on iterator creation.
+                # Keep the evaluation out of the training batches' RNG stream.
+                with torch.random.fork_rng(devices=[]):
+                    epoch_accuracy[epoch] = accuracy(m, test_loader, device)
         if cfg.train.speed == "auto":
             if torch.device(device).type != "cuda":
                 # Both knobs are inert on CPU, so there is nothing to choose between; say so
@@ -568,7 +604,7 @@ def run_point(cfg: ExperimentConfig, task_params: dict, seed: int) -> tuple[dict
         elif arm.n_sup > 1:
             # M18 ingredient 1: canonical TRM deep supervision (N_sup detached-carry passes).
             # Coupled depth (if any) flows in as n_steps so each pass unrolls to the task T.
-            if arm.name not in ("trm", "trm_decoupled", "trm_mixer"):
+            if arm.name not in ("trm", "trm_decoupled", "trm_mixer", "strm_mixer"):
                 # train_deep_supervision needs the init_state/return_state/n_steps forward API;
                 # TRM, TRMDecoupled AND TRMMixer all expose it (the mixer carries a per-cell (z,a)
                 # state that detaches element-wise exactly like the flat loop's — M29 re-test of the
@@ -577,7 +613,7 @@ def run_point(cfg: ExperimentConfig, task_params: dict, seed: int) -> tuple[dict
                 # than an opaque TypeError (review fix S3).
                 raise ValueError(
                     f"arm '{arm.resolved_label()}' (name '{arm.name}') sets n_sup>1, but only "
-                    "'trm'/'trm_decoupled'/'trm_mixer' support the detached-carry routine "
+                    "'trm'/'trm_decoupled'/'trm_mixer'/'strm_mixer' support the detached-carry routine "
                     "(init_state/return_state)."
                 )
             train_deep_supervision(
@@ -639,6 +675,7 @@ def run_point(cfg: ExperimentConfig, task_params: dict, seed: int) -> tuple[dict
                 cuda_graph_tail=cfg.train.cuda_graph_tail,
                 amp_static_loss_scale=cfg.train.amp_static_loss_scale,
                 microbatch_size=microbatch_size,
+                on_epoch_end=record_epoch if eval_every is not None else None,
             )
         # Training and evaluation have substantially different allocation shapes in the
         # high-channel forecasting runs (AMP microbatches vs fp32 eval batches).  Free only
@@ -710,11 +747,17 @@ def run_point(cfg: ExperimentConfig, task_params: dict, seed: int) -> tuple[dict
             metrics["speed_timings_s"] = speed_timings
         if arm.use_act and "avg_segments" in test_metrics:
             metrics["avg_segments"] = test_metrics["avg_segments"]  # adaptive-compute diagnostic
+        if epoch_accuracy:
+            metrics["test_accuracy_by_epoch"] = epoch_accuracy
         if multi_output:
             metrics["exact_match"] = test_metrics["exact_match"]
             # M9 coherence diagnostic (whole-row coherence vs raw token-acc); see eval.metrics.
             metrics["coherence_excess"] = test_metrics["coherence_excess"]
             metrics["mean_wrong_per_row"] = test_metrics["mean_wrong_per_row"]
+        if arm.strm_probe:
+            if arm.name != "strm_mixer":
+                raise ValueError("strm_probe requires the strm_mixer arm.")
+            metrics["strm_bands"] = probe_strm_bands(m_orig, train_loader, test_loader, device)
         if want_f1:
             # M20: micro/macro-F1 — the honest co-headline to EM on imbalanced multi-label.
             metrics["micro_f1"] = test_metrics["micro_f1"]
@@ -902,9 +945,12 @@ def run_extrapolation_point(
 
         # recurrent arms (TRM, the decoupled variant, and the M27 mixer) can be unrolled to R'
         # M36c: with ``unroll_untied`` the untied stacks are evaluated at min(R', depth) too.
-        unrollable = ("trm", "trm_decoupled", "trm_mixer")
+        unrollable = ("trm", "trm_decoupled", "trm_mixer", "strm_mixer")
         if cfg.extrapolation is not None and cfg.extrapolation.unroll_untied:
-            unrollable += ("untied_stack", "untied_matched", "untied_mixer", "untied_mixer_matched")
+            unrollable += (
+                "untied_stack", "untied_matched", "untied_mixer", "untied_mixer_matched",
+                "untied_strm_matched",
+            )
         if arm.name in unrollable:
             for R in R_test_values:
                 point_results[(lbl, R)] = evaluate(
@@ -971,6 +1017,39 @@ def _compute_seeds(
     ) as ex:
         # map preserves input order, so per-seed records stay aligned with `seeds`.
         return list(ex.map(_compute_seed, [cfg] * len(seeds), [task_params] * len(seeds), seeds))
+
+
+def _checkpoint_seed(
+    cfg: ExperimentConfig, task_params: dict, seed: int, source: str,
+) -> tuple[dict, Optional[dict]]:
+    """Resume long serial sweeps from complete seed records at the same revision."""
+    key = json.dumps(
+        [source, torch.__version__, cfg.model_dump(mode="json"), task_params, seed], sort_keys=True
+    )
+    digest = hashlib.sha256(key.encode()).hexdigest()[:24]
+    directory = Path(cfg.results_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"seed_checkpoint_{digest}.json"
+    if path.exists():
+        record, encoded = json.loads(path.read_text(encoding="utf-8"))
+        extrap = None if encoded is None else {
+            int(depth): ({tuple(k): v for k, v in measures}, baseline)
+            for depth, (measures, baseline) in encoded.items()
+        }
+        return record, extrap
+
+    record, extrap = _compute_seed(cfg, task_params, seed)
+    encoded = None if extrap is None else {
+        depth: [list(measures.items()), baseline]
+        for depth, (measures, baseline) in extrap.items()
+    }
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=directory, suffix=".json", delete=False
+    ) as stream:
+        json.dump([record, encoded], stream)
+        temporary = Path(stream.name)
+    temporary.replace(path)
+    return record, extrap
 
 
 def _aggregate_extrapolation(
@@ -1130,11 +1209,18 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
     parser.add_argument("--seed", type=int, default=None, help="override: run a single seed")
+    parser.add_argument("--resume", action="store_true",
+                        help="run seeds serially and reuse completed checkpoints at this revision")
     args = parser.parse_args()
 
     with open(args.config, encoding="utf-8") as f:
         raw = yaml.safe_load(f)
     cfg = ExperimentConfig(**raw)
+    checkpoint_source = _git_sha() if args.resume else None
+    if checkpoint_source is not None and (
+        not checkpoint_source or any(c not in "0123456789abcdef" for c in checkpoint_source)
+    ):
+        raise ValueError("--resume requires a clean Git revision for its seed checkpoints.")
 
     # Pin CPU threads before any tensor work. For the tiny models here, torch's default
     # (= core count) oversubscribes and is much slower than 1 thread, especially on
@@ -1168,7 +1254,10 @@ def main():
         all_seed_extrap = []
         # Seeds are independent (each self-reseeds), so they run serially or across a process
         # pool per `parallel_workers` — same results either way. Printing stays in seed order.
-        seed_outputs = _compute_seeds(cfg, task_params, seeds)
+        seed_outputs = (
+            (_checkpoint_seed(cfg, task_params, seed, checkpoint_source) for seed in seeds)
+            if checkpoint_source is not None else _compute_seeds(cfg, task_params, seeds)
+        )
         for seed, (r_rec, seed_extrap) in zip(seeds, seed_outputs):
             per_seed.append(r_rec)
             summary = "  ".join(f"{lbl}={r_rec[lbl]['accuracy']:.3f}" for lbl in labels)

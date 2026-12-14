@@ -2,6 +2,7 @@
 
 import math
 import time
+from collections.abc import Callable
 
 import torch
 import torch.nn as nn
@@ -491,6 +492,7 @@ def train(
     amp_static_loss_scale: float = 8192.0,
     microbatch_size: int | None = None,
     verbose: bool = False,
+    on_epoch_end: Callable[[int], None] | None = None,
 ) -> list[float]:
     """Train model; return per-epoch train losses.
 
@@ -643,6 +645,8 @@ def train(
         losses.append(avg)
         if verbose and (epoch % 10 == 0 or epoch == epochs - 1):
             print(f"  epoch {epoch:3d}  loss={avg:.4f}")
+        if on_epoch_end is not None:
+            on_epoch_end(epoch + 1)
 
     if ema is not None:
         ema.copy_to(model)

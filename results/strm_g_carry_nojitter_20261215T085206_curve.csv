@@ -1,0 +1,13 @@
+config,arm,metric,mean,std,n_params
+single,baseline,accuracy,0.1111111111111111,0.0,0
+single,baseline,exact_match,0.002,0.0,0
+single,strm_carry_nojitter,accuracy,0.8043456790123457,0.008886968242431764,324862
+single,strm_carry_nojitter,train_accuracy,0.9998032407407407,0.0005552731743644915,324862
+single,strm_carry_nojitter,exact_match,0.0435,0.011698595764327564,324862
+single,strm_carry_nojitter,coherence_excess,0.043499970328195706,0.01169858517973709,324862
+single,strm_carry_nojitter,mean_wrong_per_row,15.847999999999999,0.7198444276369727,324862
+single,strm_restart_nojitter,accuracy,0.768429012345679,0.008072751888678006,324862
+single,strm_restart_nojitter,train_accuracy,0.9999243827160493,0.00021387797702554875,324862
+single,strm_restart_nojitter,exact_match,0.0155,0.0038172540616821108,324862
+single,strm_restart_nojitter,coherence_excess,0.015499999260697582,0.00381725375576984,324862
+single,strm_restart_nojitter,mean_wrong_per_row,18.757250000000003,0.6538929029829188,324862

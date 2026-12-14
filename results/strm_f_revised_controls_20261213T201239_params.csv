@@ -1,0 +1,5 @@
+config,arm,n_params,ref_params,ratio,role,within_tol
+n_givens=30,trm_training_noise,325762,325762,1.0000,reference,True
+n_givens=30,untied_strm_norates,326312,325762,1.0017,matched,True
+n_givens=26,trm_training_noise,325762,325762,1.0000,reference,True
+n_givens=26,untied_strm_norates,326312,325762,1.0017,matched,True

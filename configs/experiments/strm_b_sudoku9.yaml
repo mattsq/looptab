@@ -1,0 +1,127 @@
+# Phase 1. The validation pilot selected tau_max 16 by one correct cell over 32.
+task:
+  name: sudoku
+  params:
+    size: 9
+  n_train: 4000
+  n_test: 500
+  task_seed: 42
+  train_sample_seed: 1
+  test_sample_seed: 2
+
+sweep:
+  param: n_givens
+  values: [30, 26]
+
+arms:
+  - name: strm_mixer
+    label: strm_mixer
+    hidden_dim: 372
+    latent_dim: 372
+    token_hidden: 64
+    n_steps: 8
+    tau_max: &pilot_tau 16
+    deep_supervision: true
+    strm_probe: true
+    eval_every: 10
+    eval_seeds: [0, 1, 2, 3]
+  - name: strm_mixer
+    label: strm_norates
+    hidden_dim: 372
+    latent_dim: 372
+    token_hidden: 64
+    n_steps: 8
+    tau_max: *pilot_tau
+    deep_supervision: true
+    rate_profile: none
+  - name: strm_mixer
+    label: strm_single_rate
+    hidden_dim: 372
+    latent_dim: 372
+    token_hidden: 64
+    n_steps: 8
+    tau_max: *pilot_tau
+    deep_supervision: true
+    rate_profile: single
+  - name: strm_mixer
+    label: strm_readout_all
+    hidden_dim: 372
+    latent_dim: 372
+    token_hidden: 64
+    n_steps: 8
+    tau_max: *pilot_tau
+    deep_supervision: true
+    readout_band: all
+  - name: strm_mixer
+    label: strm_nojitter
+    hidden_dim: 372
+    latent_dim: 372
+    token_hidden: 64
+    n_steps: 8
+    tau_max: *pilot_tau
+    deep_supervision: true
+    rate_jitter: 1.0
+  - name: trm_mixer
+    label: trm_mixer
+    hidden_dim: 370
+    latent_dim: 370
+    token_hidden: 64
+    n_steps: 8
+    use_rmsnorm: true
+    deep_supervision: true
+    eval_every: 10
+    eval_seeds: [0, 1, 2, 3]
+  - name: untied_mixer_matched
+    label: untied_mixer_matched
+    hidden_dim: 370
+    latent_dim: 370
+    token_hidden: 64
+    n_steps: 8
+    use_rmsnorm: true
+    deep_supervision: true
+  - name: trm
+    label: trm_flat
+    hidden_dim: 128
+    latent_dim: 128
+    n_steps: 8
+    use_rmsnorm: true
+    deep_supervision: true
+  - name: ff_matched
+    hidden_dim: 128
+    latent_dim: 128
+    n_steps: 8
+
+deltas:
+  - [strm_mixer, trm_mixer]
+  - [strm_mixer, strm_norates]
+  - [strm_norates, trm_mixer]
+  - [strm_mixer, strm_single_rate]
+  - [strm_mixer, strm_readout_all]
+  - [strm_mixer, strm_nojitter]
+  - [strm_mixer, untied_mixer_matched]
+  - [strm_mixer, trm_flat]
+  - [strm_mixer, ff_matched]
+  - [trm_mixer, untied_mixer_matched]
+  - [trm_mixer, trm_flat]
+  - [trm_mixer, ff_matched]
+
+train:
+  epochs: 100
+  lr: 1e-3
+  weight_decay: 1e-4
+  batch_size: 256
+  device: cuda
+  amp: true
+
+extrapolation:
+  param: null
+  T_values: [0]
+  R_values: [1, 2, 4, 6, 8, 12, 16, 32, 64]
+  unroll_untied: true
+
+budget_reference: trm_flat
+budget_tol: 0.05
+
+seeds: [0, 1, 2, 3, 4, 5, 6, 7]
+parallel_workers: 1
+results_dir: results

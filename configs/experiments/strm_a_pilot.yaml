@@ -1,0 +1,65 @@
+# Validation only. Lock the setting with highest mean accuracy across both difficulties.
+task:
+  name: sudoku
+  params:
+    size: 9
+  n_train: 4000
+  n_test: 500
+  task_seed: 42
+  train_sample_seed: 11
+  test_sample_seed: 12
+
+sweep:
+  param: n_givens
+  values: [30, 26]
+
+arms:
+  - name: strm_mixer
+    label: strm_tau4
+    hidden_dim: 372
+    latent_dim: 372
+    token_hidden: 64
+    n_steps: 8
+    tau_max: 4
+    deep_supervision: true
+  - name: strm_mixer
+    label: strm_tau8
+    hidden_dim: 372
+    latent_dim: 372
+    token_hidden: 64
+    n_steps: 8
+    tau_max: 8
+    deep_supervision: true
+  - name: strm_mixer
+    label: strm_tau16
+    hidden_dim: 372
+    latent_dim: 372
+    token_hidden: 64
+    n_steps: 8
+    tau_max: 16
+    deep_supervision: true
+  - name: strm_mixer
+    label: strm_tau32
+    hidden_dim: 372
+    latent_dim: 372
+    token_hidden: 64
+    n_steps: 8
+    tau_max: 32
+    deep_supervision: true
+
+deltas:
+  - [strm_tau4, strm_tau16]
+  - [strm_tau8, strm_tau16]
+  - [strm_tau32, strm_tau16]
+
+train:
+  epochs: 100
+  lr: 1e-3
+  weight_decay: 1e-4
+  batch_size: 256
+  device: cuda
+  amp: true
+
+seeds: [0]
+parallel_workers: 1
+results_dir: results

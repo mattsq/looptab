@@ -1,0 +1,59 @@
+# Design section 9. Isolate state carry by disabling rate jitter in both arms.
+# The original TRM comparison in strm_c_carry is unaffected.
+task:
+  name: sudoku
+  params:
+    size: 9
+    n_givens: 26
+  n_train: 4000
+  n_test: 500
+  task_seed: 42
+  train_sample_seed: 1
+  test_sample_seed: 2
+
+arms:
+  - name: strm_mixer
+    label: strm_carry_nojitter
+    hidden_dim: 372
+    latent_dim: 372
+    token_hidden: 64
+    n_steps: 8
+    tau_max: &pilot_tau 16
+    deep_supervision: true
+    n_sup: 4
+    rate_jitter: 1.0
+    n_sup_carry: true
+  - name: strm_mixer
+    label: strm_restart_nojitter
+    hidden_dim: 372
+    latent_dim: 372
+    token_hidden: 64
+    n_steps: 8
+    tau_max: *pilot_tau
+    deep_supervision: true
+    n_sup: 4
+    rate_jitter: 1.0
+    n_sup_carry: false
+
+deltas:
+  - [strm_carry_nojitter, strm_restart_nojitter]
+
+train:
+  epochs: 100
+  lr: 1e-3
+  weight_decay: 1e-4
+  batch_size: 256
+  device: cuda
+  amp: true
+
+budget_reference: strm_restart_nojitter
+budget_tol: 0.05
+
+extrapolation:
+  param: null
+  T_values: [0]
+  R_values: [8, 16, 24, 32]
+
+seeds: [0, 1, 2, 3, 4, 5, 6, 7]
+parallel_workers: 1
+results_dir: results

@@ -1,0 +1,4 @@
+config,delta,metric,delta_mean,delta_std,n_seeds,sign_pos,sign_neg,sign_p,n_near_tie,sign_p_robust
+single,strm_carry_nojitter-strm_restart_nojitter,accuracy,0.035916666666666666,0.008580612962133392,8,8,0,0.0078125,0,0.0078125
+single,strm_carry_nojitter-strm_restart_nojitter,exact_match,0.028,0.011006491591004698,8,8,0,0.0078125,0,0.0078125
+single,strm_carry_nojitter-strm_restart_nojitter,coherence_excess,0.027999971067498124,0.011006484994167929,8,8,0,0.0078125,0,0.0078125
