@@ -2,7 +2,8 @@
 
 The implementation and all four original experiment phases are complete. The CUDA pilot selected
 `tau_max = 16` before the held-out comparison. The [experiment record](../../results/log/strm.md)
-documents which revised controls from §9 remain open.
+reports all three revised controls from §9. The proposed component decomposition
+remains a separate follow-up.
 Written 2026-12-11 for item 5 of the December 2026 literature review.
 Milestone number: to be assigned when it runs (parallel design threads may claim M39 to M41), so
 files here use the prefix `strm_`.
@@ -344,12 +345,16 @@ uv run python -m looptab.run --config configs/experiments/strm_a_pilot.yaml
 # 1b. Phase 1: nine arms, two difficulties, 8 seeds, per-step decoding
 uv run python -m looptab.run --config configs/experiments/strm_b_sudoku9.yaml --resume
 
-# 2. Original Phase 2 (26 clues, jitter 1.5). For the revised comparison in §9,
-# set rate_jitter: 1.0 on both STRM arms before running.
+# 2. Original Phase 2 (26 clues, jitter 1.5). The jitter-free rerun is below.
 uv run python -m looptab.run --config configs/experiments/strm_c_carry.yaml --resume
 
 # H1 follow-ups. Pair the new controls with Phase 1 STRM at the same clue counts and seeds.
 uv run python -m looptab.run --config configs/experiments/strm_e_positive_controls.yaml --resume
+
+# §9. Pair the noise and untied controls with Phase 1 by seed and clue count.
+uv run python -m looptab.run --config configs/experiments/strm_f_revised_controls.yaml --resume
+# Repeat the STRM carry comparison with rate_jitter set to 1.0 in both arms.
+uv run python -m looptab.run --config configs/experiments/strm_g_carry_nojitter.yaml --resume
 
 # 3. Phase 3: test-time compute (seed 0 already used by the pilot; report seeds 1-8)
 for g in 30 26; do
@@ -395,6 +400,9 @@ of these times.
 If Phase 1 is positive, the §4.2 controls add about 1 hour.
 
 ## 9. Interim results and changes to the remaining runs
+
+The following is the interim plan from December 12. See the [final results](../../results/log/strm.md)
+for the completed controls and sampling runs.
 
 Reported by Matt on 2026-12-12 from a run of this design on his GPU machine. The numbers below are
 as reported; the run record and `results/log/strm.md` are on that machine and have not been

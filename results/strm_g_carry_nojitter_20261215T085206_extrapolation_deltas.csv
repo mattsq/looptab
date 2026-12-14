@@ -1,0 +1,5 @@
+config,T_test,R_test,delta,delta_mean,delta_std,sign_pos,sign_neg,sign_p
+single,0,8,strm_carry_nojitter-strm_restart_nojitter,0.035916666666666666,0.008580612962133392,8,0,0.0078125
+single,0,16,strm_carry_nojitter-strm_restart_nojitter,0.19680555555555557,0.05721227185089539,8,0,0.0078125
+single,0,24,strm_carry_nojitter-strm_restart_nojitter,0.30520679012345675,0.045013570338037864,8,0,0.0078125
+single,0,32,strm_carry_nojitter-strm_restart_nojitter,0.31548765432098763,0.030643945693541074,8,0,0.0078125

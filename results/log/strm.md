@@ -2,11 +2,11 @@
 
 ## Coverage of the revised design
 
-The four original phases are complete. [Section 9 of the design](../../docs/designs/single_state_mixer.md)
-added three comparisons that remain open. The STRM carry runs used jitter 1.5, the
-matched untied run used only the log rate profile, and the noise-trained TRM control
-on Phase 1 seeds 0–7 measured eight steps only. The jitter-free STRM pair, untied
-`rate_profile: none` arm and 64-step noise control on seeds 0–7 remain unrun.
+The four original phases and all three controls from [§9](../../docs/designs/single_state_mixer.md)
+are complete. At 64 steps, noise-trained TRM solved a similar share of whole grids
+to plain STRM. The tied STRM advantage persisted with rate averaging disabled.
+Carrying state helped even with rate jitter disabled. See the
+[jitter-free carry results](#jitter-free-carry) and [matched comparisons](#revised-controls-on-phase-1-seeds).
 
 The sampling sweep gives a separate paired 64-step comparison on seeds 1–8.
 At 30 and 26 clues, deterministic whole-grid exact match was 0.5210 and 0.27775
@@ -110,6 +110,30 @@ record was produced at `557f0d1`.
 [Carry curves](../strm_c_carry_20261213T121408_curve.csv) ·
 [Paired carry deltas by depth](../strm_c_carry_20261213T121408_extrapolation_deltas.csv)
 
+### Jitter-free carry
+
+The rerun at `81e0746` fixed `rate_jitter: 1.0` in both STRM arms. Each arm used
+324,862 parameters and four supervised eight-step segments per puzzle at 26 clues.
+Only the carry arm retained the detached state between segments. All eight seeds
+contributed to each paired mean and sample standard deviation.
+
+| Steps | Cell accuracy Δ | Whole-grid EM, carry | Whole-grid EM, restart | Whole-grid EM Δ |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | +0.03592 ± 0.00858 | 0.04350 | 0.01550 | +0.02800 ± 0.01101 |
+| 16 | +0.19681 ± 0.05721 | 0.25900 | 0.00950 | +0.24950 ± 0.05824 |
+| 24 | +0.30521 ± 0.04501 | 0.35725 | 0.00075 | +0.35650 ± 0.06731 |
+| 32 | +0.31549 ± 0.03064 | 0.40125 | 0.00000 | +0.40125 ± 0.07713 |
+
+Carry won both metrics on every seed at every measured depth (8/0, two-sided
+sign test `p = .0078` per comparison). The eight-step gain survives removal of
+jitter. At 32 steps the gap widens as restart accuracy falls to 0.53060 and
+carry accuracy rises to 0.84609. Only carry exposed the model to a continuous
+32-step state trajectory in training. This result concerns the training protocol
+and leaves the role of multiple timescales unresolved.
+
+[Depth curves](../strm_g_carry_nojitter_20261215T085206_extrapolation.csv) ·
+[Paired results by seed](../strm_g_carry_nojitter_20261215T085206_paired.csv)
+
 ## Matched untied and training-noise controls
 
 The follow-up paired new control runs at `45ac753` against the saved Phase 1 STRM scores
@@ -127,6 +151,34 @@ The tied arm beat the matched untied arm at both clue counts (paired sign
 at both clue counts, so the default-architecture promotion criterion is unmet.
 [Control curves](../strm_e_positive_controls_20261213T132725_curve.csv) ·
 [Parameter audit](../strm_e_positive_controls_20261213T132725_params.csv)
+
+### Revised controls on Phase 1 seeds
+
+The run at `d79ca52` paired the two new controls with the saved Phase 1 scores
+by clue count and seed (0–7). All eight-step cell accuracies and whole-grid
+exact matches for noise-trained TRM reproduced the earlier control exactly.
+The table gives paired mean differences ± sample standard deviations.
+
+| Comparison | Metric | 30 clues | 26 clues |
+| --- | --- | ---: | ---: |
+| STRM − noise-trained TRM | 64-step EM | −0.00575 ± 0.06079 | −0.02475 ± 0.04495 |
+| Noise-trained TRM − clean TRM | 64-step EM | +0.28075 ± 0.06691 | +0.18825 ± 0.04436 |
+| Tied − untied STRM, no averaging | 8-step accuracy | +0.06411 ± 0.00799 | +0.06813 ± 0.00976 |
+| Tied − untied STRM, no averaging | 8-step EM | +0.14950 ± 0.02800 | +0.02275 ± 0.00991 |
+
+At 64 steps, STRM solved 0.51250 and 0.25550 of grids versus 0.51825 and
+0.28025 for noise-trained TRM. STRM recorded 3 wins, 4 losses and 1 tie at
+30 clues (`p = 1`) and 3 wins and 5 losses at 26 clues (`p = .7266`). These
+data give no evidence of a whole-grid advantage over noise-trained TRM.
+Gaussian training noise alone substantially improved TRM at both difficulties.
+
+The other three rows were 8/0 at each clue count (`p = .0078` per comparison).
+With `rate_profile: none`, the tied model has 324,862 parameters and the
+untied model has 326,312. The narrower untied blocks keep the budgets within
+0.45%, so the comparison measures tying at a fixed parameter budget.
+
+[Phase 1 paired results by seed](../strm_f_revised_controls_20261213T201239_paired.csv) ·
+[Depth curves](../strm_f_revised_controls_20261213T201239_extrapolation.csv)
 
 ## Test-time sampling
 
