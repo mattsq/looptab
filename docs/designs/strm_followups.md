@@ -3,7 +3,7 @@
 Status: design for Codex to implement and run on the RTX 2070. Written 2026-12-15, after PR 40
 merged. Background: [the STRM design](single_state_mixer.md) and its results in
 [`results/log/strm.md`](../../results/log/strm.md) (CLAUDE.md §11.2 #26). Files use the prefix
-`strm2_`. Total cost is about 9.5 GPU-hours; the experiments are independent and are listed in
+`strm2_`. Total cost is about 10 GPU-hours; the experiments are independent and are listed in
 priority order.
 
 ## 1. What PR 40 settled and what it left open
@@ -45,6 +45,7 @@ Config: [`configs/experiments/strm2_a_nested_attribution.yaml`](../../configs/ex
 |---|---|---|
 | `strm_mixer` | log rates, jitter 1.5 | reproduces strm_d |
 | `strm_norates` | `rate_profile: none` | removes the moving average |
+| `strm_single_rate` | `rate_profile: single` | one leaky rate for every channel, `a = sqrt(1/tau_max)`; tests the spread of rates against a plain leaky integrator |
 | `strm_nojitter` | `rate_jitter: 1.0` | keeps the moving average, removes jitter |
 | `trm_mixer` | current default | reference |
 | `trm_training_noise` | `trm_mixer`, `step_noise_sigma: 0.3` | the control that explained Sudoku at 64 steps |
@@ -56,6 +57,9 @@ Metric: whole-row exact match (primary) and cell accuracy, at the trained depth.
 Pre-registered readings (each "holds" means 8/0 at both widths, paired sign test p = .0078):
 
 - **E1a, moving average:** `Δ(strm_mixer − strm_norates)`.
+- **E1d, rate spread:** `Δ(strm_mixer − strm_single_rate)`. E1a alone shows only that some
+  moving average helps; a timescale reading needs E1d as well, because a single leaky rate could
+  produce the same E1a result.
 - **E1b, jitter:** `Δ(strm_mixer − strm_nojitter)`.
 - **E1c, beyond noise:** `Δ(strm_mixer − trm_training_noise)`.
 
@@ -64,12 +68,13 @@ Decision rules:
 | Outcome | Reading | Next step |
 |---|---|---|
 | E1a fails, `strm_norates` still beats `trm_mixer` 8/0 | the nested gain is the reformulation, as on Sudoku | no timescale claim; E2 names the component |
-| E1a holds, E1b fails, E1c holds | the multi-rate state matters on the two-timescale task but not on Sudoku | first timescale-specific signal: run E1-follow-up below before any §9.3 claim |
+| E1a and E1d hold, E1b fails, E1c holds | the spread of rates matters on the two-timescale task but not on Sudoku | first timescale-specific signal: run E1-follow-up below before any §9.3 claim |
+| E1a holds, E1d fails | a moving average helps, but one leaky rate does as well as many | record as a moving-average benefit only; no timescale claim, no E1-follow-up |
 | E1b holds and E1c fails | the nested gain is training noise, as at 64 steps on Sudoku | record; no architecture claim |
 | mixed or 6/2-type results | suggestive only | report; do not run E1-follow-up |
 
 **E1-follow-up (conditional, about 1 GPU-hour):** the §9.3 re-gate also requires that more data
-does not close the gap. Rerun `strm_mixer`, `strm_norates`, `trm_mixer` and
+does not close the gap. Rerun `strm_mixer`, `strm_norates`, `strm_single_rate`, `trm_mixer` and
 `untied_mixer_matched` at `n_train: 16000` (copy E1 and change only `n_train`). At 16,000 rows
 the tied mixer already reaches exact match 0.93 at width 24 (M28b), so a gap that survives there
 is meaningful; a gap that vanishes is the M18j sample wall again. Even then, a multi-rate
@@ -196,11 +201,11 @@ Scaled from PR 40: Phase 1 took 5 h 17 min for 144 Sudoku trainings with per-ste
 
 | Experiment | Trainings | Estimate |
 |---|---|---|
-| E1 nested attribution | 6 arms × 2 widths × 8 seeds = 96, small models | 1 h |
-| E1 follow-up (conditional) | 4 × 2 × 8 = 64 at 16,000 rows | 1 h |
+| E1 nested attribution | 7 arms × 2 widths × 8 seeds = 112, small models | 1.2 h |
+| E1 follow-up (conditional) | 5 × 2 × 8 = 80 at 16,000 rows | 1.2 h |
 | E2 reformulation breakdown | 7 × 2 × 8 = 112 | 4 h |
 | E3 carry controls | 3 × 2 × 8 = 48, each about 4× a single pass | 3.5 h |
-| Total | | about 9.5 h (8.5 h without the conditional run) |
+| Total | | about 10 h (8.7 h without the conditional run) |
 
 ## 7. Reporting
 

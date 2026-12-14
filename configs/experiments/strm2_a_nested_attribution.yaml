@@ -1,6 +1,6 @@
 # STRM follow-up E1 (docs/designs/strm_followups.md). Attribute the nested_converge gain of
 # strm_mixer over trm_mixer (results/log/strm.md, "Nested convergence") to one of: the
-# multi-rate moving average, rate jitter as training noise, or the rest of the single-state
+# multi-rate moving average (rate spread vs a single leaky rate), rate jitter as training noise, or the rest of the single-state
 # reformulation. Same task, widths, recipe and seeds as strm_d_nested.yaml, so strm_mixer,
 # trm_mixer and untied_mixer_matched should reproduce that run.
 task:
@@ -33,6 +33,15 @@ arms:
   - name: strm_mixer
     label: strm_norates          # every rate 1: the reformulation without the moving average
     rate_profile: none
+    hidden_dim: 96
+    latent_dim: 64
+    token_hidden: 48
+    n_steps: 8
+    tau_max: 16
+    deep_supervision: true
+  - name: strm_mixer
+    label: strm_single_rate      # one rate for every channel: a plain leaky integrator
+    rate_profile: single
     hidden_dim: 96
     latent_dim: 64
     token_hidden: 48
@@ -77,6 +86,8 @@ arms:
 deltas:
   - [strm_mixer, trm_mixer]            # reproduces strm_d
   - [strm_mixer, strm_norates]         # H-E1a: the moving average
+  - [strm_mixer, strm_single_rate]     # H-E1d: spread of rates vs one leaky rate
+  - [strm_single_rate, strm_norates]   # what a single leaky rate buys over replacement
   - [strm_mixer, strm_nojitter]        # H-E1b: jitter
   - [strm_norates, trm_mixer]          # the reformulation alone
   - [strm_mixer, trm_training_noise]   # H-E1c: beyond training noise
