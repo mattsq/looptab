@@ -143,6 +143,9 @@ def _build_model(
             tau_max=arm.tau_max,
             rate_jitter=arm.rate_jitter,
             readout_band=arm.readout_band,
+            injection=arm.injection,
+            answer_feedback=arm.answer_feedback,
+            position=arm.position,
         )
     model = get_model(arm.name, **kwargs)
     if arm.step_noise_sigma:
@@ -489,7 +492,9 @@ def run_point(cfg: ExperimentConfig, task_params: dict, seed: int) -> tuple[dict
         speed_timings: dict[str, float] | None = None
         standard_path = curriculum is None and not arm.use_act and arm.n_sup <= 1 and not stable
         eval_every = arm.eval_every if arm.eval_seeds is None or seed in arm.eval_seeds else None
-        if eval_every is not None and (not standard_path or regression or arm.ema_decay is not None):
+        if eval_every is not None and (
+            not standard_path or regression or arm.ema_decay is not None
+        ):
             raise ValueError("eval_every requires standard classification training without EMA.")
         epoch_accuracy = {}
 
@@ -613,8 +618,8 @@ def run_point(cfg: ExperimentConfig, task_params: dict, seed: int) -> tuple[dict
                 # than an opaque TypeError (review fix S3).
                 raise ValueError(
                     f"arm '{arm.resolved_label()}' (name '{arm.name}') sets n_sup>1, but only "
-                    "'trm'/'trm_decoupled'/'trm_mixer'/'strm_mixer' support the detached-carry routine "
-                    "(init_state/return_state)."
+                    "'trm'/'trm_decoupled'/'trm_mixer'/'strm_mixer' support the detached-carry "
+                    "routine (init_state/return_state)."
                 )
             train_deep_supervision(
                 m,
