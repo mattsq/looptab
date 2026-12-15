@@ -1,0 +1,15 @@
+config,arm,n_params,ref_params,ratio,role,within_tol
+n_givens=30,strm_norates,324862,324862,1.0000,reference,True
+n_givens=30,e2_concat,324490,324862,0.9989,matched,True
+n_givens=30,e2_feedback,328210,324862,1.0103,matched,True
+n_givens=30,e2_pos_initial,324862,324862,1.0000,matched,True
+n_givens=30,e2_readout_all,326722,324862,1.0057,matched,True
+n_givens=30,e2_bridge,326502,324862,1.0050,matched,True
+n_givens=30,trm_mixer,325762,324862,1.0028,matched,True
+n_givens=26,strm_norates,324862,324862,1.0000,reference,True
+n_givens=26,e2_concat,324490,324862,0.9989,matched,True
+n_givens=26,e2_feedback,328210,324862,1.0103,matched,True
+n_givens=26,e2_pos_initial,324862,324862,1.0000,matched,True
+n_givens=26,e2_readout_all,326722,324862,1.0057,matched,True
+n_givens=26,e2_bridge,326502,324862,1.0050,matched,True
+n_givens=26,trm_mixer,325762,324862,1.0028,matched,True
