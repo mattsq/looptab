@@ -236,3 +236,33 @@ The earlier evidence that more data solves the task still governs the H/L build
 gate. [Nested-convergence curves](../strm_d_nested_20261213T184652_curve.csv) ·
 [Paired deltas](../strm_d_nested_20261213T184652_deltas.csv) ·
 [Parameter audit](../strm_d_nested_20261213T184652_params.csv)
+
+## STRM follow-ups
+
+The [PR #44 design](../../docs/designs/strm_followups.md) specifies the contrasts and
+decision rules. Tables give paired mean differences ± sample standard deviations
+across seeds 0–7. Counts are wins/losses/ties and p-values use two-sided paired
+sign tests. The linked CSVs include each seed's difference and the near-tie check.
+
+### E1. Nested attribution
+
+At revision `28325aa`, the three repeated arms reproduced every PR #40 seed's
+cell accuracy and whole-row exact match (EM) at both widths. The table shows EM
+at eight steps with 4,000 training rows.
+
+| First arm minus second arm | Width 24 | Width 32 |
+| --- | --- | --- |
+| STRM − replacement (E1a) | −0.000875 ± 0.019759, 4/4/0, p=1 | +0.003875 ± 0.028084, 5/3/0, p=.7266 |
+| STRM − single rate (E1d) | +0.002500 ± 0.019734, 6/2/0, p=.2891 | +0.014125 ± 0.022956, 7/1/0, p=.0703 |
+| STRM − no jitter (E1b) | +0.002875 ± 0.012856, 5/2/1, p=.4531 | +0.025125 ± 0.033043, 7/1/0, p=.0703 |
+| STRM − noise-trained TRM (E1c) | +0.067500 ± 0.029799, 8/0/0, p=.0078 | +0.073125 ± 0.048188, 8/0/0, p=.0078 |
+| Replacement − TRM | +0.065875 ± 0.021748, 8/0/0, p=.0078 | +0.070000 ± 0.030594, 8/0/0, p=.0078 |
+
+Replacement retains the gain on both widths. Only E1c meets the 8/0 criterion
+among E1a–d. The evidence supports the shared reformulation and leaves the
+specific component on this task unresolved. The timescale criterion failed,
+so we skipped the conditional 16,000-row run. The §9.3 H/L decision stands.
+
+[All paired contrasts](../strm2_a_nested_attribution_20261215T111532_paired.csv) ·
+[Arm means](../strm2_a_nested_attribution_20261215T111532_curve.csv) ·
+[Parameter audit](../strm2_a_nested_attribution_20261215T111532_params.csv)
