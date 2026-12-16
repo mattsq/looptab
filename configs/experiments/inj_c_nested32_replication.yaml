@@ -1,0 +1,56 @@
+# Fixed follow-up to inj_b_nested.yaml, width 32 only. Run all 24 new seeds.
+# Primary: trm_add minus trm_mixer, eight-step whole-row exact match.
+# Require a positive mean and two-sided paired sign p < .05 on seeds 8-31.
+# The untied contrast and cell accuracy are secondary. Pool 0-31 descriptively.
+task:
+  name: nested_converge
+  params:
+    block_w: 8
+    inner_rule: 13
+    outer_rule: 79
+    T: 6
+    distractors: 0
+  n_train: 4000
+  n_test: 1000
+  task_seed: 42
+  train_sample_seed: 1
+  test_sample_seed: 2
+
+grid:
+  params:
+    n_blocks: [4]
+
+arms:
+  - &mixer
+    name: trm_mixer
+    label: trm_mixer
+    hidden_dim: 96
+    latent_dim: 64
+    token_hidden: 48
+    n_steps: 8
+    use_rmsnorm: true
+    deep_supervision: true
+  - <<: *mixer
+    label: trm_add
+    mixer_injection: add
+  - <<: *mixer
+    name: untied_mixer_matched
+    label: untied_mixer_matched
+
+deltas:
+  - [trm_add, trm_mixer]
+  - [trm_add, untied_mixer_matched]
+
+train:
+  epochs: 100
+  lr: 1e-3
+  weight_decay: 1e-4
+  batch_size: 256
+  device: cuda
+
+budget_reference: trm_mixer
+budget_tol: 0.05
+seeds: [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+        20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
+parallel_workers: 1
+results_dir: results

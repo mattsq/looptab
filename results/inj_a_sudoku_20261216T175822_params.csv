@@ -1,0 +1,15 @@
+config,arm,n_params,ref_params,ratio,role,within_tol
+n_givens=30,trm_mixer,325762,325762,1.0000,reference,True
+n_givens=30,trm_add,326132,325762,1.0011,matched,True
+n_givens=30,trm_add_pos,326132,325762,1.0011,matched,True
+n_givens=30,trm_training_noise,325762,325762,1.0000,matched,True
+n_givens=30,trm_add_noise,326132,325762,1.0011,matched,True
+n_givens=30,strm_norates,324862,325762,0.9972,matched,True
+n_givens=30,untied_mixer_matched,324020,325762,0.9947,matched,True
+n_givens=26,trm_mixer,325762,325762,1.0000,reference,True
+n_givens=26,trm_add,326132,325762,1.0011,matched,True
+n_givens=26,trm_add_pos,326132,325762,1.0011,matched,True
+n_givens=26,trm_training_noise,325762,325762,1.0000,matched,True
+n_givens=26,trm_add_noise,326132,325762,1.0011,matched,True
+n_givens=26,strm_norates,324862,325762,0.9972,matched,True
+n_givens=26,untied_mixer_matched,324020,325762,0.9947,matched,True

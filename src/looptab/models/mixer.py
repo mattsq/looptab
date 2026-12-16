@@ -60,10 +60,22 @@ class TRMMixer(nn.Module):
         distinct_cell_weights: bool = False,
         use_fused_kernel: bool = False,
         state_bottleneck: str = "none",
+        injection: str = "concat",
+        step_position: bool = False,
     ):
         super().__init__()
         if out_features is None:
             raise ValueError("TRMMixer is multi-output only (out_features = number of cells).")
+        if injection not in ("concat", "add"):
+            raise ValueError(f"Unknown TRMMixer injection {injection!r}")
+        if step_position and injection != "add":
+            raise ValueError("step_position requires injection='add'")
+        if injection == "add" and state_bottleneck != "none":
+            raise ValueError("injection='add' is incompatible with state_bottleneck")
+        if injection == "add" and use_fused_kernel:
+            raise ValueError("injection='add' is incompatible with use_fused_kernel")
+        self.injection = injection
+        self.step_position = step_position
         # M37 answer-only state bottleneck (off by default ⇒ forward unchanged). See
         # ModelConfig.state_bottleneck: the step becomes a Markov map on the decoded state.
         if state_bottleneck not in ("none", "soft", "hard"):
@@ -95,7 +107,7 @@ class TRMMixer(nn.Module):
         self.n_latent = n_latent
         self.latent_dim = latent_dim
 
-        in_dim = self.cell_dim + latent_dim + num_classes  # per-cell input: [x_cell, z, a]
+        in_dim = latent_dim + num_classes + (self.cell_dim if injection == "concat" else 0)
         token_hidden = token_hidden if token_hidden is not None else self.n_cells
         # `use_fused_kernel` (opt-in, off by default ⇒ bit-identical): dispatch the token-mixing
         # step to a hand-written CUDA kernel (models/csrc/fused_token_mix.cu) instead of the
@@ -176,6 +188,8 @@ class TRMMixer(nn.Module):
         # flat TRM's single shared z0 lacks). Small init to break cell symmetry from step 0.
         self.z0 = nn.Parameter(torch.zeros(self.n_cells, latent_dim))
         nn.init.normal_(self.z0, std=0.02)
+        if injection == "add":
+            self.input_embed = nn.Linear(self.cell_dim, latent_dim)
 
     def forward(
         self,
@@ -189,6 +203,12 @@ class TRMMixer(nn.Module):
         B = X.shape[0]
         steps = n_steps if n_steps is not None else self.n_steps
         x_cells = X.view(B, self.n_cells, self.cell_dim)  # un-flatten the grid into tokens
+        # Project once per call, including when resuming a detached state.
+        embedded = None
+        if self.injection == "add":
+            embedded = self.input_embed(x_cells)
+            if self.step_position:
+                embedded = embedded + self.z0
 
         if init_state is None:
             z = self.z0.unsqueeze(0).expand(B, -1, -1)  # (B, n_cells, latent)
@@ -199,7 +219,10 @@ class TRMMixer(nn.Module):
         all_logits = [] if self.deep_supervision else None
         for _ in range(steps):
             for _ in range(self.n_latent):
-                inp = torch.cat([x_cells, z, a], dim=-1)  # (B, n_cells, in_dim)
+                if embedded is None:
+                    inp = torch.cat([x_cells, z, a], dim=-1)
+                else:
+                    inp = torch.cat([z + embedded, a], dim=-1)
                 # Token mixing across cells (residual, preserves in_dim), then channel MLP → latent.
                 # `disable_token_mix` drops the cross-cell step (cells never communicate) — the M31
                 # shared-readout control — while everything else stays identical. `use_fused_kernel`
@@ -468,10 +491,14 @@ def _mixer_block_params(n_cells, cell_dim, num_classes, hidden, latent, token_hi
     return token + channel + readout + norm
 
 
-def _tied_mixer_params(n_cells, cell_dim, num_classes, hidden, latent, token_hidden, use_rmsnorm):
-    """Param count of a tied ``TRMMixer`` = one block + per-cell z0 (matches TRMMixer.__init__)."""
-    return (_mixer_block_params(n_cells, cell_dim, num_classes, hidden, latent, token_hidden,
-                                use_rmsnorm) + n_cells * latent)
+def _tied_mixer_params(n_cells, cell_dim, num_classes, hidden, latent, token_hidden, use_rmsnorm,
+                       injection="concat"):
+    """One tied block, per-cell z0 and an optional shared input projection."""
+    raw_width = 0 if injection == "add" else cell_dim
+    projection = (cell_dim + 1) * latent if injection == "add" else 0
+    block = _mixer_block_params(n_cells, raw_width, num_classes, hidden, latent, token_hidden,
+                                use_rmsnorm)
+    return block + n_cells * latent + projection
 
 
 def _mixer_stack_params(n_cells, cell_dim, num_classes, w, use_rmsnorm, n_steps):

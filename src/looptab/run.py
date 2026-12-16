@@ -133,6 +133,13 @@ def _build_model(
         if arm.name != "trm_mixer":
             raise ValueError("state_bottleneck is only implemented for trm_mixer")
         kwargs["state_bottleneck"] = arm.state_bottleneck
+    if arm.mixer_injection != "concat" or arm.mixer_step_position:
+        if arm.name != "trm_mixer":
+            raise ValueError("mixer_injection and mixer_step_position require trm_mixer")
+        if arm.mixer_injection != "concat":
+            kwargs["injection"] = arm.mixer_injection
+        if arm.mixer_step_position:
+            kwargs["step_position"] = True
     if arm.name in ("untied_mixer", "untied_mixer_matched"):  # M24e: mixing-matched §4b controls
         kwargs["use_rmsnorm"] = arm.use_rmsnorm
         kwargs["token_hidden"] = arm.token_hidden

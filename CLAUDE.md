@@ -444,6 +444,12 @@ hierarchy mandate.)
    the flat update is feedforward-equivalent, so a finding measured on it is not a finding about
    refinement. Mixer needs multi-output + `in_features % out_features == 0` (distractors=0 / padding);
    it is inert on exchangeable-feature tasks — see the §4 caveats before applying it.
+   **Recipe for NEW mixer experiments (PR #45, §11.2 #26): set `mixer_injection: add` together
+   with `step_noise_sigma: 0.3`** (needs `use_rmsnorm: true`). Additive input won on 9×9 Sudoku
+   (8/0) and on `nested_converge` (8/0 at width 24, 24/0 on fresh seeds at width 32). Never use it
+   without training noise: clean additive input collapsed past its trained depth (six of eight
+   30-clue seeds solved zero grids at 64 steps). The code default stays `concat`, so earlier
+   results reproduce; keep a default `trm_mixer` arm when comparing against earlier runs.
 5. Write a determinism test for any new generator.
 6. Keep diffs scoped to one milestone item.
 7. Update §11 when you land something. That section is how the next (context-free) agent
@@ -1143,11 +1149,25 @@ file and one index row, not here.
     failed and the H/L gate stays closed. In E2, replacing additive puzzle injection
     with concatenation reduced eight-step Sudoku accuracy by 0.0306 and 0.0350
     (8/8 losses at each difficulty). Only injection met the attribution threshold.
-    Confirm it directly in TRM before changing any default. E3 on the default mixer
+    PR #45 tested it directly in TRM. E3 on the default mixer
     found that carry beat restart at 30 and 26 clues by +0.0376 and +0.0417 accuracy
     at eight steps and +0.2558 and +0.2195 EM at 32 steps (8/0 each). Full unrolling
     had higher mean 32-step EM than carry, with two zero-EM seeds per difficulty.
     Keep the default recipe unchanged. See `results/log/strm.md` for the paired tests.
+
+    **Additive input in TRM (PR #45).** At 30 and 26 clues, `mixer_injection: add`
+    improved eight-step accuracy by +0.0256 and +0.0218 over default TRM. With training
+    noise on both arms it improved 64-step EM by +0.115 and +0.111 (all four 8/0).
+    Without noise the additive arm solved zero grids at 64 steps on six of eight
+    30-clue seeds. Repeating the position each step gave no consistent benefit.
+    Nested EM improved by +0.0679 at width 24 (8/0) and +0.0578 at width 32 (7/1).
+    The latter missed the original cross-task criterion. A separate width-32 replication
+    on seeds 8–31 confirmed the gain (+0.0639 EM, 24/0, paired sign p=1.19e-7).
+    The descriptive total is 31/1. Both original comparisons with
+    replacement STRM were inconclusive under the specified non-inferiority margins.
+    Concatenation stays the code default, but new mixer experiments should use additive
+    input with training noise (§10 item 4, decided after the replication). Paired results
+    are in `results/log/strm.md`.
 
 ### 11.3 Open work
 

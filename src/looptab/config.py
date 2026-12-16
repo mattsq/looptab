@@ -78,6 +78,9 @@ class ModelConfig(BaseModel):
     # from the step's readout: "soft" = P(class 1), "hard" = 0/1 with a straight-through gradient.
     # Requires cell_dim == 1 and num_classes == 2 (binary per-cell state, e.g. `iterated`).
     state_bottleneck: Literal["none", "soft", "hard"] = "none"
+    # TRMMixer keeps its historical concatenated input independently of STRM's defaults.
+    mixer_injection: Literal["concat", "add"] = "concat"
+    mixer_step_position: bool = False
     # STRM: fixed channel rates, per-puzzle rate jitter, and the readout slice.
     rate_profile: Literal["log", "single", "none"] = "log"
     tau_max: float = Field(default=16.0, ge=1.0, allow_inf_nan=False)
