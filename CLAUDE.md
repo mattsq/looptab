@@ -1320,7 +1320,7 @@ axis for synthetic coherence (M11 — generalizes/strengthens); ECA orbit genera
 exactly two orbits, no other balanced+deep ECA); leaving the ECA family (M13); the locality
 hypothesis (M14); uniform-rule-vs-depth (M15–M15c — leg 2 depth-controlled on rule 13); real
 multi-label classification for the loop AND the mixer (M20/M25); the deep-supervision
-mechanism on tasks the mixer already solves (M29, retain the m29a/b/c decomposition).
+mechanism on tasks the mixer already solves (M29; do not re-run the m29a/b/c decomposition).
 On 9×9 Sudoku, detached carry helps against compute-matched restart (PR #44, §11.2 #26).
 Other closed questions include forecasting mixing-vs-shared-readout attribution
 (M31/M32 — channel-independence leads, the shared
