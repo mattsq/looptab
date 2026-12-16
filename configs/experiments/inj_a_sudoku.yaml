@@ -1,0 +1,92 @@
+# Additive input injection on the default mixer, 9x9 Sudoku (docs/designs/mixer_additive_injection.md, I1).
+# PR #44 E2 found that STRM's eight-step gain over trm_mixer comes from adding the projected puzzle
+# cells to the state instead of concatenating them. This tests the same change inside trm_mixer,
+# with everything else (answer feedback, z0 initial state, RMSNorm, readout) unchanged.
+# Task, widths, recipe and seeds as m38a_sudoku9_baseline.yaml and strm2_b_reformulation.yaml,
+# so trm_mixer, untied_mixer_matched, strm_norates and trm_training_noise reproduce earlier runs.
+task:
+  name: sudoku
+  params:
+    size: 9
+  n_train: 4000
+  n_test: 500
+  task_seed: 42
+  train_sample_seed: 1
+  test_sample_seed: 2
+
+sweep:
+  param: n_givens
+  values: [30, 26]
+
+arms:
+  - &mixer
+    name: trm_mixer
+    label: trm_mixer             # default: per-step input cat[x_cell, z, a]
+    hidden_dim: 370
+    latent_dim: 370
+    token_hidden: 64
+    n_steps: 8
+    n_latent: 1
+    use_rmsnorm: true
+    deep_supervision: true
+  - <<: *mixer
+    label: trm_add               # per-step input cat[z + E(x_cell), a]; E computed once
+    mixer_injection: add
+  - <<: *mixer
+    label: trm_add_pos           # as trm_add, and z0 is also added to the injection every step
+    mixer_injection: add
+    mixer_step_position: true
+  - <<: *mixer
+    label: trm_training_noise    # strm_e reference: noise after each step's RMSNorm
+    step_noise_sigma: 0.3
+  - <<: *mixer
+    label: trm_add_noise         # does additive injection stack with training noise?
+    mixer_injection: add
+    step_noise_sigma: 0.3
+  - name: strm_mixer
+    label: strm_norates          # PR #44 E2 replacement-STRM anchor
+    rate_profile: none
+    hidden_dim: 372
+    latent_dim: 372
+    token_hidden: 64
+    n_steps: 8
+    tau_max: 16
+    deep_supervision: true
+  - name: untied_mixer_matched
+    label: untied_mixer_matched  # section 4 tying control, as in M38a
+    hidden_dim: 370
+    latent_dim: 370
+    token_hidden: 64
+    n_steps: 8
+    use_rmsnorm: true
+    deep_supervision: true
+
+deltas:
+  - [trm_add, trm_mixer]                  # H-I1a: additive injection in TRM
+  - [trm_add_pos, trm_add]                # H-I1b: per-step position on top
+  - [trm_add_noise, trm_training_noise]   # H-I1c: stacks with noise (read at 64 steps)
+  - [trm_add, strm_norates]               # H-I1d: how much of the STRM gap is closed
+  - [trm_add_pos, strm_norates]
+  - [strm_norates, trm_mixer]             # reproduces strm2_b
+  - [trm_add, untied_mixer_matched]       # control contract
+
+train:
+  epochs: 100
+  lr: 1e-3
+  weight_decay: 1e-4
+  batch_size: 256
+  device: cuda
+  amp: true
+
+extrapolation:
+  param: null
+  T_values: [0]
+  R_values: [1, 2, 4, 8, 16, 32, 64]
+  unroll_untied: true
+
+budget_reference: trm_mixer
+budget_tol: 0.05
+
+seeds: [0, 1, 2, 3, 4, 5, 6, 7]
+parallel_workers: 1
+results_dir: results

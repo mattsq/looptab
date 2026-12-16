@@ -1,0 +1,77 @@
+# Additive input injection on the default mixer, nested_converge (docs/designs/mixer_additive_injection.md, I2).
+# PR #44 E1 found that replacement STRM (all rates one) beats tied trm_mixer by +0.066 / +0.070
+# whole-row EM. Does additive injection in trm_mixer explain that gain too?
+# Task, widths, recipe and seeds as strm2_a_nested_attribution.yaml.
+task:
+  name: nested_converge
+  params:
+    block_w: 8
+    inner_rule: 13
+    outer_rule: 79
+    T: 6
+    distractors: 0
+  n_train: 4000
+  n_test: 1000
+  task_seed: 42
+  train_sample_seed: 1
+  test_sample_seed: 2
+
+grid:
+  params:
+    n_blocks: [3, 4]   # w = 24, 32
+
+arms:
+  - &mixer
+    name: trm_mixer
+    label: trm_mixer
+    hidden_dim: 96
+    latent_dim: 64
+    token_hidden: 48
+    n_steps: 8
+    use_rmsnorm: true
+    deep_supervision: true
+  - <<: *mixer
+    label: trm_add
+    mixer_injection: add
+  - <<: *mixer
+    label: trm_add_pos
+    mixer_injection: add
+    mixer_step_position: true
+  - name: strm_mixer
+    label: strm_norates
+    rate_profile: none
+    hidden_dim: 96
+    latent_dim: 64
+    token_hidden: 48
+    n_steps: 8
+    tau_max: 16
+    deep_supervision: true
+  - name: untied_mixer_matched
+    label: untied_mixer_matched
+    hidden_dim: 96
+    latent_dim: 64
+    token_hidden: 48
+    n_steps: 8
+    use_rmsnorm: true
+    deep_supervision: true
+
+deltas:
+  - [trm_add, trm_mixer]              # H-I2a
+  - [trm_add_pos, trm_add]            # H-I2b
+  - [trm_add, strm_norates]           # H-I2c
+  - [strm_norates, trm_mixer]         # reproduces strm2_a
+  - [trm_add, untied_mixer_matched]   # control contract
+
+train:
+  epochs: 100
+  lr: 1e-3
+  weight_decay: 1e-4
+  batch_size: 256
+  device: cuda
+
+budget_reference: trm_mixer
+budget_tol: 0.05
+
+seeds: [0, 1, 2, 3, 4, 5, 6, 7]
+parallel_workers: 1
+results_dir: results
