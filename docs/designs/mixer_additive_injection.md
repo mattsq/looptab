@@ -115,8 +115,11 @@ Pre-registered readings. "Holds" means 8/0 at both clue counts (paired sign test
 - **I1b, per-step position:** `Δ(trm_add_pos − trm_add)` in eight-step cell accuracy holds.
 - **I1c, long runs:** `Δ(trm_add_noise − trm_training_noise)` in 64-step whole-grid exact match.
   Report it either way; a 0/8 result at either clue count counts as harm.
-- **I1d, gap closed:** `Δ(trm_add − strm_norates)` in eight-step cell accuracy. If it is not 0/8
-  at either clue count, additive injection recovers STRM's eight-step gain inside TRM.
+- **I1d, gap closed (non-inferiority):** `Δ(trm_add − strm_norates)` in eight-step cell accuracy,
+  with a margin of 0.016 (half the STRM gap). At each clue count, compute the one-sided 95% lower
+  confidence bound of the paired mean difference (t distribution, 7 degrees of freedom). The gap
+  counts as closed only if that bound is above −0.016 at both clue counts. If the difference is
+  0/8 at either clue count, the gap is not closed. Anything else is inconclusive, not recovery.
 
 Report cell accuracy and exact match at 8, 16, 32 and 64 steps for every arm.
 
@@ -129,7 +132,9 @@ whole-row exact match at the trained depth.
 
 - **I2a:** `Δ(trm_add − trm_mixer)` holds at both widths.
 - **I2b:** `Δ(trm_add_pos − trm_add)` holds at both widths.
-- **I2c:** `Δ(trm_add − strm_norates)` is not 0/8 at either width.
+- **I2c:** `Δ(trm_add − strm_norates)` in exact match, judged as I1d with a margin of 0.033 (half
+  of the E1 gap of about 0.066): closed if the one-sided 95% lower bound is above −0.033 at both
+  widths, not closed if 0/8 at either width, otherwise inconclusive.
 
 ## 5. Decision rules
 
@@ -137,7 +142,7 @@ whole-row exact match at the trained depth.
 |---|---|---|
 | I1a and I2a hold, and I1c is not harm | additive injection is a better mixer input on both tasks | recommend `mixer_injection: add` for new mixer experiments in CLAUDE.md §4 and §10; keep the code default `concat` so past results stay reproducible |
 | I1a holds, I2a fails | Sudoku-specific | record in §11.2 #26; no recommendation |
-| I1a fails, I1d is 0/8 | the E2 effect depends on STRM's replacement update | record; the E2 attribution is STRM-internal only |
+| I1a fails and I1d is not closed | the E2 effect depends on STRM's replacement update | record; the E2 attribution is STRM-internal only |
 | I1a holds but I1c is harm | trade-off between eight-step accuracy and long-run exact match | record both; no recommendation |
 | I1b holds as well as I1a | per-step position adds to injection | recommend both knobs together under the first row's conditions |
 | 6/2-type or mixed results | suggestive only | report; no recommendation |
