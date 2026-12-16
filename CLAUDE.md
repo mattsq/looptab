@@ -444,6 +444,12 @@ hierarchy mandate.)
    the flat update is feedforward-equivalent, so a finding measured on it is not a finding about
    refinement. Mixer needs multi-output + `in_features % out_features == 0` (distractors=0 / padding);
    it is inert on exchangeable-feature tasks — see the §4 caveats before applying it.
+   **Recipe for NEW mixer experiments (PR #45, §11.2 #26): set `mixer_injection: add` together
+   with `step_noise_sigma: 0.3`** (needs `use_rmsnorm: true`). Additive input won on 9×9 Sudoku
+   (8/0) and on `nested_converge` (8/0 at width 24, 24/0 on fresh seeds at width 32). Never use it
+   without training noise: clean additive input collapsed past its trained depth (six of eight
+   30-clue seeds solved zero grids at 64 steps). The code default stays `concat`, so earlier
+   results reproduce; keep a default `trm_mixer` arm when comparing against earlier runs.
 5. Write a determinism test for any new generator.
 6. Keep diffs scoped to one milestone item.
 7. Update §11 when you land something. That section is how the next (context-free) agent
@@ -1159,7 +1165,9 @@ file and one index row, not here.
     on seeds 8–31 confirmed the gain (+0.0639 EM, 24/0, paired sign p=1.19e-7).
     The descriptive total is 31/1. Both original comparisons with
     replacement STRM were inconclusive under the specified non-inferiority margins.
-    Keep concatenation as the default. Paired results are in `results/log/strm.md`.
+    Concatenation stays the code default, but new mixer experiments should use additive
+    input with training noise (§10 item 4, decided after the replication). Paired results
+    are in `results/log/strm.md`.
 
 ### 11.3 Open work
 
