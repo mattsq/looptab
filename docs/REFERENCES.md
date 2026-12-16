@@ -87,6 +87,10 @@ These ground the M21 measurement-only suite and the (unbuilt, evidence-gated) `t
   augmentation carry the result.
 - **LoopICL** — arXiv 2609.36108 (looped block for tabular in-context learning; tying = parameter
   efficiency). **Tab-TRM** — arXiv 2601.07675 (insurance pricing; no matched non-recursive control).
+- **Tab-Loop** — arXiv 2610.14998 (4 shared blocks looped in TabICLv2's in-context stage; controls
+  are same-depth untied with more parameters and same-parameter untied with less depth, but not
+  same-depth same-parameter). Basis of `docs/design/icl_over_rows.md`, with LoopICL above and
+  Yang et al. 2023, *Looped Transformers are Better at Learning Learning Algorithms*, arXiv 2311.12424.
 - **TAPS** — arXiv 2609.36653 (test-time step-size scheduling for looped models).
 - **Fixed-Point Reasoners** — arXiv 2606.18206; **Attractor Models** — arXiv 2605.12466.
 - **Han et al., Capacity and Robustness Trade-off** — arXiv 2304.05206; **channel-strategy survey**
