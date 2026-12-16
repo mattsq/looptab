@@ -1143,11 +1143,21 @@ file and one index row, not here.
     failed and the H/L gate stays closed. In E2, replacing additive puzzle injection
     with concatenation reduced eight-step Sudoku accuracy by 0.0306 and 0.0350
     (8/8 losses at each difficulty). Only injection met the attribution threshold.
-    Confirm it directly in TRM before changing any default. E3 on the default mixer
+    PR #45 tested it directly in TRM. E3 on the default mixer
     found that carry beat restart at 30 and 26 clues by +0.0376 and +0.0417 accuracy
     at eight steps and +0.2558 and +0.2195 EM at 32 steps (8/0 each). Full unrolling
     had higher mean 32-step EM than carry, with two zero-EM seeds per difficulty.
     Keep the default recipe unchanged. See `results/log/strm.md` for the paired tests.
+
+    **Additive input in TRM (PR #45).** At 30 and 26 clues, `mixer_injection: add`
+    improved eight-step accuracy by +0.0256 and +0.0218 over default TRM. With training
+    noise on both arms it improved 64-step EM by +0.115 and +0.111 (all four 8/0).
+    Without noise the additive arm solved zero grids at 64 steps on six of eight
+    30-clue seeds. Repeating the position each step gave no consistent benefit.
+    Nested EM improved by +0.0679 at width 24 (8/0) and +0.0578 at width 32 (7/1).
+    The latter missed the pre-registered cross-task criterion. Both comparisons with
+    replacement STRM were inconclusive under the specified non-inferiority margins.
+    Keep concatenation as the default. Paired results are in `results/log/strm.md`.
 
 ### 11.3 Open work
 

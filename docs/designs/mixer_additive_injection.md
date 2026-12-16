@@ -1,9 +1,11 @@
 # Design: additive input injection in the default mixer
 
-Status: design for Codex to implement and run on the RTX 2070. Written 2026-12-16, after PR #44
-merged. Background: [the STRM follow-ups](strm_followups.md) and their results in
-[`results/log/strm.md`](../../results/log/strm.md#strm-follow-ups) (CLAUDE.md §11.2 #26). Files use
-the prefix `inj_`; no milestone number is assigned yet. Total cost is about 7 GPU-hours.
+Both sweeps completed on the RTX 2070 on 2026-12-16. See the
+[paired results and decision](../../results/log/strm.md#additive-injection).
+The Sudoku criterion passed. The nested comparison missed 8/0 at width 32,
+so the default and the recommendations for new runs are unchanged.
+The original plan below follows the [STRM follow-ups](strm_followups.md)
+and [PR #44 results](../../results/log/strm.md#strm-follow-ups) (CLAUDE.md §11.2 #26).
 
 ## 1. Why this experiment
 
@@ -156,16 +158,22 @@ low-priority follow-up (not part of this PR).
 uv run pytest tests/ -q
 
 # I1 (priority 1)
-uv run python -m looptab.run --config configs/experiments/inj_a_sudoku.yaml
+uv run python -m looptab.run --config configs/experiments/inj_a_sudoku.yaml --resume
 
 # I2 (priority 2)
-uv run python -m looptab.run --config configs/experiments/inj_b_nested.yaml
+uv run python -m looptab.run --config configs/experiments/inj_b_nested.yaml --resume
+
+# Rebuild paired tables and one-sided bounds from the local run records
+uv run python experiments/injection/summarize.py results/inj_a_sudoku_20261216T175822.json results/inj_b_nested_20261216T184641.json
 ```
 
 Run both on a clean commit so the run records carry a clean SHA, and use `--resume` if a run is
 interrupted, as in PR #44.
 
 ## 7. GPU-hour estimates (RTX 2070)
+
+The measured wall times were 4 h 28 min for I1 and 48 min for I2, about
+5 h 15 min combined. The original estimates follow.
 
 Scaled from PR #44, where E2 (7 Sudoku arms × 2 clue counts × 8 seeds, depth curves to 64) took
 about 6 hours and E1 (7 nested arms × 2 widths × 8 seeds) took about 1 h 16 min.

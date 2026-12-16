@@ -1,0 +1,11 @@
+config,arm,n_params,ref_params,ratio,role,within_tol
+n_blocks=3,trm_mixer,16842,16842,1.0000,reference,True
+n_blocks=3,trm_add,16874,16842,1.0019,matched,True
+n_blocks=3,trm_add_pos,16874,16842,1.0019,matched,True
+n_blocks=3,strm_norates,16714,16842,0.9924,matched,True
+n_blocks=3,untied_mixer_matched,17344,16842,1.0298,matched,True
+n_blocks=4,trm_mixer,18130,18130,1.0000,reference,True
+n_blocks=4,trm_add,18162,18130,1.0018,matched,True
+n_blocks=4,trm_add_pos,18162,18130,1.0018,matched,True
+n_blocks=4,strm_norates,18002,18130,0.9929,matched,True
+n_blocks=4,untied_mixer_matched,17752,18130,0.9792,matched,True

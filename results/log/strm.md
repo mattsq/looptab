@@ -356,3 +356,114 @@ as a 32-step control. E3b does not justify a global recipe change.
 [Depth curves](../strm2_c_carry_controls_20261216T125811_extrapolation.csv) ·
 [Parameter audit](../strm2_c_carry_controls_20261216T125811_params.csv) ·
 [Timing measurements](../strm2_c_timing_20261216T130154.csv)
+
+## Additive injection
+
+[PR #45 design](../../docs/designs/mixer_additive_injection.md). We kept the default
+TRM mixer's answer feedback, RMSNorm and readout. The additive arm projects each
+cell once per forward call and adds it to the latent at every update. The position
+arm also adds the existing learned initial state at each update. Concatenation
+remains the code default.
+
+**Decision.** Additive input passed the eight-step Sudoku test. The nested
+comparison missed the required 8/0 at width 32 by one test row on one seed.
+The cross-task recommendation criterion therefore failed. We keep the current
+recipe and leave the conditional M38b sampling follow-up unscheduled. Reusing
+the position at every step gave no consistent benefit. Both non-inferiority
+tests against replacement STRM were inconclusive.
+
+All comparisons pair seeds 0–7. Differences below are means ± sample standard
+deviations with wins/losses/ties and two-sided sign-test p-values. For I1d
+and I2c the one-sided 95% lower bound is the paired mean minus
+`1.894579 × SD / √8` (7 degrees of freedom). Both conditions must clear
+the negative margin, with no 0/8 result at either condition.
+
+### I1. Sudoku
+
+Revision `63255f4` trained seven arms on 4,000 puzzles for 100 epochs with fp16
+AMP. Each additive TRM has 326,132 parameters versus 325,762 for the default.
+All arms were within 0.54% of the default. The two additive arms in I1a and I1b
+use the same number of parameters.
+
+| Difference | 30 clues | 26 clues |
+| --- | --- | --- |
+| I1a. Add − default, 8-step cell accuracy | +0.025633 ± 0.009979, 8/0/0, p=.0078 | +0.021784 ± 0.008411, 8/0/0, p=.0078 |
+| I1b. Add with position − add, 8-step cell accuracy | −0.003988 ± 0.010375, 1/7/0, p=.0703 | −0.001904 ± 0.004956, 2/6/0, p=.2891 |
+| I1c. Add − default, both noise-trained, 64-step EM | +0.115000 ± 0.032426, 8/0/0, p=.0078 | +0.111000 ± 0.029646, 8/0/0, p=.0078 |
+| I1d. Add − replacement STRM, 8-step cell accuracy | −0.007012 ± 0.009961, 1/7/0, p=.0703 | −0.010852 ± 0.010883, 1/7/0, p=.0703 |
+
+I1a exceeded +0.016 at both difficulties and I1c improved every seed.
+For I1d, the lower bounds were −0.013685 and −0.018142. Only 30 clues cleared
+the −0.016 margin. The data support an improvement over default TRM while
+leaving the size of the remaining gap to STRM uncertain.
+
+**Depth matters.** With Gaussian training noise (σ = 0.3), additive input gave
+the best mean 64-step whole-grid exact match (EM) at both clue counts. Without
+noise at 30 clues, additive TRM solved 59.4% and 52.8% of grids on seeds 0 and 1
+and zero on seeds 2–7. The 64-step EM difference versus clean default TRM was
+−0.097250 ± 0.278071 (2/6/0, p=.2891). At 26 clues it was +0.108250 ± 0.070876
+(7/1/0, p=.0703). These clean-arm depth comparisons are descriptive. I1c
+specifically compares the two noise-trained arms.
+
+Mean cell accuracy / whole-grid EM by inference depth follows. Untied predictions
+are capped at eight steps and repeated in later columns.
+
+| Clues | Arm | 8 | 16 | 32 | 64 |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 30 | `trm_mixer` | 0.84808 / 0.06075 | 0.85339 / 0.18000 | 0.85020 / 0.22200 | 0.84828 / 0.23750 |
+| 30 | `trm_add` | 0.87371 / 0.12400 | 0.67104 / 0.11600 | 0.71868 / 0.13650 | 0.71779 / 0.14025 |
+| 30 | `trm_add_pos` | 0.86972 / 0.11725 | 0.74697 / 0.15750 | 0.76042 / 0.17725 | 0.75854 / 0.18450 |
+| 30 | `trm_training_noise` | 0.87881 / 0.12325 | 0.89610 / 0.44650 | 0.89096 / 0.51075 | 0.88906 / 0.51825 |
+| 30 | `trm_add_noise` | 0.89951 / 0.22325 | 0.91740 / 0.56625 | 0.91657 / 0.62275 | 0.91601 / 0.63325 |
+| 30 | `strm_norates` | 0.88072 / 0.16175 | 0.89263 / 0.39950 | 0.89506 / 0.48200 | 0.89549 / 0.50400 |
+| 30 | `untied_mixer_matched` | 0.81034 / 0.00950 | 0.81034 / 0.00950 | 0.81034 / 0.00950 | 0.81034 / 0.00950 |
+| 26 | `trm_mixer` | 0.76694 / 0.00875 | 0.76781 / 0.05400 | 0.76072 / 0.08200 | 0.75731 / 0.09200 |
+| 26 | `trm_add` | 0.78873 / 0.01375 | 0.79329 / 0.11200 | 0.79204 / 0.17275 | 0.79239 / 0.20025 |
+| 26 | `trm_add_pos` | 0.78682 / 0.01425 | 0.78674 / 0.08975 | 0.78643 / 0.13625 | 0.78559 / 0.15225 |
+| 26 | `trm_training_noise` | 0.79668 / 0.01350 | 0.81196 / 0.21075 | 0.80215 / 0.27300 | 0.79856 / 0.28025 |
+| 26 | `trm_add_noise` | 0.82375 / 0.04650 | 0.84448 / 0.30525 | 0.84188 / 0.37850 | 0.84033 / 0.39125 |
+| 26 | `strm_norates` | 0.79958 / 0.02300 | 0.81177 / 0.16475 | 0.81219 / 0.23275 | 0.81106 / 0.24850 |
+| 26 | `untied_mixer_matched` | 0.71886 / 0.00000 | 0.71886 / 0.00000 | 0.71886 / 0.00000 | 0.71886 / 0.00000 |
+
+[Depth curves](../inj_a_sudoku_20261216T175822_extrapolation.csv) ·
+[All paired results](../inj_a_sudoku_20261216T175822_paired.csv) ·
+[Parameter audit](../inj_a_sudoku_20261216T175822_params.csv)
+
+### I2. Nested convergence
+
+Revision `e7b8b88` used 4,000 training rows, 1,000 test rows and eight steps.
+All arms were within 3% of the default. Additive input introduced 32 parameters
+at each width. The primary metric is whole-row EM.
+
+| Arm | Width 24 EM | Width 32 EM |
+| --- | ---: | ---: |
+| Default TRM | 0.790875 | 0.702500 |
+| Add | 0.858750 | 0.760250 |
+| Add with position | 0.857625 | 0.754000 |
+| Replacement STRM | 0.856750 | 0.772500 |
+| Matched untied mixer | 0.809250 | 0.664500 |
+
+| Difference | Width 24 | Width 32 |
+| --- | --- | --- |
+| I2a. Add − default | +0.067875 ± 0.023546, 8/0/0, p=.0078 | +0.057750 ± 0.047611, 7/1/0, p=.0703 |
+| I2b. Add with position − add | −0.001125 ± 0.009280, 2/6/0, p=.2891 | −0.006250 ± 0.013895, 3/5/0, p=.7266 |
+| I2c. Add − replacement STRM | +0.002000 ± 0.018655, 4/4/0, p=1 | −0.012250 ± 0.043690, 4/4/0, p=1 |
+
+At width 32, seed 7 scored 678/1,000 for add and 679/1,000 for default.
+The positive mean at that width is suggestive. I2a and I2b both miss the
+pre-registered criterion. For I2c, the lower bounds were −0.010496 and
+−0.041515. Only width 24 cleared the −0.033 margin.
+
+[Arm means](../inj_b_nested_20261216T184641_curve.csv) ·
+[All paired results](../inj_b_nested_20261216T184641_paired.csv) ·
+[Parameter audit](../inj_b_nested_20261216T184641_params.csv)
+
+### Reproduction checks
+
+The trained-depth accuracy and EM matched exactly for every repeated arm on
+every seed. I1 matched M38a's default and untied mixers, PR #44 E2's default
+and replacement STRM, and the noise-trained default from both PR #40 control
+runs. The M38a raw record has a dirty SHA, so we also checked its two arms
+against the clean PR #40 Phase 1 record at `557f0d1`. I2 matched the PR #44
+E1 default, replacement STRM and untied mixer. The [analysis script](../../experiments/injection/summarize.py)
+generates the paired CSVs from the runner's local JSON records.
