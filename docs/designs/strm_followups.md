@@ -1,10 +1,10 @@
 # Design: STRM follow-up experiments
 
-Status: design for Codex to implement and run on the RTX 2070. Written 2026-12-15, after PR 40
-merged. Background: [the STRM design](single_state_mixer.md) and its results in
-[`results/log/strm.md`](../../results/log/strm.md) (CLAUDE.md §11.2 #26). Files use the prefix
-`strm2_`. Total cost is about 10 GPU-hours; the experiments are independent and are listed in
-priority order.
+E1–E3 completed on the RTX 2070 on 2026-12-16. The E1 results did not trigger the
+conditional 16,000-row run. See the [paired results and decisions](../../results/log/strm.md#strm-follow-ups).
+This plan was written on 2026-12-15 after PR #40 merged. It builds on the
+[STRM design](single_state_mixer.md) and its results in CLAUDE.md §11.2 #26.
+The original decision rules and estimates follow.
 
 ## 1. What PR 40 settled and what it left open
 
@@ -187,14 +187,26 @@ uv run pytest tests/test_strm.py -q
 # E1 (priority 1)
 uv run python -m looptab.run --config configs/experiments/strm2_a_nested_attribution.yaml
 
-# E2 (priority 2; after implementing §3.1 and writing the config)
+# E2 (priority 2)
 uv run python -m looptab.run --config configs/experiments/strm2_b_reformulation.yaml
 
 # E3 (priority 3)
 uv run python -m looptab.run --config configs/experiments/strm2_c_carry_controls.yaml
+
+# E3 training cost on one fixed 26-clue fold
+uv run python experiments/strm2/time_carry.py
 ```
 
+The three sweeps used `--resume` on clean commits. This option keys complete seed
+checkpoints by revision, PyTorch version, configuration, task parameters and seed.
+Use the depth curves for E3 comparisons because the arms have different training depths.
+
 ## 6. GPU-hour estimates (RTX 2070)
+
+Observed wall time was about 1 h 16 min for E1, 5 h 59 min for E2 and 7 h 20 min
+for the completed E3 groups. The total was about 14 h 35 min, excluding downtime,
+the interrupted partial seed and the separate timing check. The table below records
+the original estimates.
 
 Scaled from PR 40: Phase 1 took 5 h 17 min for 144 Sudoku trainings with per-step decoding
 (about 2.2 minutes each); segmented training costs about four times a single pass.

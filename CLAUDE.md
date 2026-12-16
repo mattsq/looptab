@@ -639,10 +639,11 @@ file and one index row, not here.
    one-step pairs and rolled out (M37, #23), so that is not evidence FOR the loop.**
 5. **Deep supervision is protocol-dependent, not inert** (M3b): final-state per-step DS is
    neutral-to-negative; step-aligned DS wins at SHORT horizon (+0.162 EM @ T=4) but flips
-   negative by T≥8. Progressive loss is inert (M7/M7b). The canonical detached-carry DS
-   "mechanism" (M18) is **just more optimization** — the +0.295 EM N_sup gain is matched by a
-   plain 4×-epoch run and a no-carry control; the carry adds ~0 (upholds "DS mechanism inert").
-   Lesson: **train loops longer on convergent fixed-point targets**, don't reach for the bundle.
+   negative by T≥8. Progressive loss is inert (M7/M7b). In M18 a 4×-epoch run and a
+   no-carry control matched the +0.295 EM gain from more supervised segments. Carry
+   added ~0 on the fixed-point tasks the mixer already solves (M29). On 9×9 Sudoku,
+   carrying the detached state beats compute-matched restart at both clue counts
+   (PR #44, E3, §11.2 #26). Its advantage over a full 32-step unroll depends on depth.
 6. **The loop's one durable synthetic positive is JOINT-STATE COHERENCE on local-update hard
    fixed-point targets** (§9.2), decomposed and scoped M8–M15c:
    - **Leg 1 (joint-state, CLEAN):** refining all cells in one shared latent ≫ independent
@@ -1135,8 +1136,18 @@ file and one index row, not here.
     and noise-trained STRM and TRM have similar confidence-selected EM at 26 clues.
     The default-promotion criterion is unmet. The optional nested-convergence run
     at 4,000 training rows gives +0.065 and +0.074 whole-row exact match at widths 24
-    and 32 (8/0 both) over tied TRM. This is a full-architecture contrast. The H/L
-    build gate still requires evidence specific to timescales. Details in `results/log/strm.md`.
+    and 32 (8/0 both) over tied TRM.
+
+    **PR #44 follow-ups.** E1 retained the nested gain with all rates set to one
+    (+0.0659 and +0.0700 EM, 8/0 both). The timescale criterion for the 16k follow-up
+    failed and the H/L gate stays closed. In E2, replacing additive puzzle injection
+    with concatenation reduced eight-step Sudoku accuracy by 0.0306 and 0.0350
+    (8/8 losses at each difficulty). Only injection met the attribution threshold.
+    Confirm it directly in TRM before changing any default. E3 on the default mixer
+    found that carry beat restart at 30 and 26 clues by +0.0376 and +0.0417 accuracy
+    at eight steps and +0.2558 and +0.2195 EM at 32 steps (8/0 each). Full unrolling
+    had higher mean 32-step EM than carry, with two zero-EM seeds per difficulty.
+    Keep the default recipe unchanged. See `results/log/strm.md` for the paired tests.
 
 ### 11.3 Open work
 
@@ -1309,8 +1320,10 @@ axis for synthetic coherence (M11 — generalizes/strengthens); ECA orbit genera
 exactly two orbits, no other balanced+deep ECA); leaving the ECA family (M13); the locality
 hypothesis (M14); uniform-rule-vs-depth (M15–M15c — leg 2 depth-controlled on rule 13); real
 multi-label classification for the loop AND the mixer (M20/M25); the deep-supervision
-MECHANISM on the mixer (M29 — M18 holds, do not re-run the m29a/b/c decomposition); and the
-forecasting mixing-vs-shared-readout attribution (M31/M32 — channel-independence leads, the shared
+mechanism on tasks the mixer already solves (M29, retain the m29a/b/c decomposition).
+On 9×9 Sudoku, detached carry helps against compute-matched restart (PR #44, §11.2 #26).
+Other closed questions include forecasting mixing-vs-shared-readout attribution
+(M31/M32 — channel-independence leads, the shared
 readout is a modest second, mixing is net HARMFUL; do not re-run the horizon×dataset decomposition
 or the readout/CI/weight-share ingredient split, and do not credit forecasting to the mixing
 operator again — §11.2 #13–#14); and the SAME decomposition on the SYNTHETIC mixer-win tasks (M33 —
