@@ -1,0 +1,51 @@
+# M38b sampling headline rerun with additive input (docs/designs/sampling_additive_injection.md).
+# Base config for experiments/m38_ttc/noise_k_select.py. The script adds the noise-trained copies
+# (--train-sigma 0.3), drops sweep/extrapolation and sets n_givens per run. Data, widths and recipe
+# match m38a_sudoku9_baseline.yaml and M38b, so trm_mixer and trm_mixer_noise0.3 should reproduce
+# the M38b seeds 1-8 per seed.
+task:
+  name: sudoku
+  params:
+    size: 9
+  n_train: 4000
+  n_test: 500
+  task_seed: 42
+  train_sample_seed: 1
+  test_sample_seed: 2
+
+sweep:
+  param: n_givens
+  values: [30, 26]
+
+arms:
+  - &mixer
+    name: trm_mixer
+    label: trm_mixer             # default concatenated input (M38b reference)
+    hidden_dim: 370
+    latent_dim: 370
+    token_hidden: 64
+    n_steps: 8
+    n_latent: 1
+    use_rmsnorm: true
+    deep_supervision: true
+  - <<: *mixer
+    label: trm_add               # PR #45 recipe: additive cell input
+    mixer_injection: add
+
+deltas:
+  - [trm_add, trm_mixer]
+
+train:
+  epochs: 100
+  lr: 1e-3
+  weight_decay: 1e-4
+  batch_size: 256
+  device: cuda
+  amp: true
+
+budget_reference: trm_mixer
+budget_tol: 0.05
+
+seeds: [1, 2, 3, 4, 5, 6, 7, 8]
+parallel_workers: 1
+results_dir: results
