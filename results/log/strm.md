@@ -236,3 +236,123 @@ The earlier evidence that more data solves the task still governs the H/L build
 gate. [Nested-convergence curves](../strm_d_nested_20261213T184652_curve.csv) ·
 [Paired deltas](../strm_d_nested_20261213T184652_deltas.csv) ·
 [Parameter audit](../strm_d_nested_20261213T184652_params.csv)
+
+## STRM follow-ups
+
+The [PR #44 design](../../docs/designs/strm_followups.md) specifies the contrasts and
+decision rules. Tables give paired mean differences ± sample standard deviations
+across seeds 0–7. Counts are wins/losses/ties and p-values use two-sided paired
+sign tests. The linked CSVs include each seed's difference and the near-tie check.
+
+### E1. Nested attribution
+
+At revision `28325aa`, the three repeated arms reproduced every PR #40 seed's
+cell accuracy and whole-row exact match (EM) at both widths. The table shows EM
+at eight steps with 4,000 training rows.
+
+| First arm minus second arm | Width 24 | Width 32 |
+| --- | --- | --- |
+| STRM − replacement (E1a) | −0.000875 ± 0.019759, 4/4/0, p=1 | +0.003875 ± 0.028084, 5/3/0, p=.7266 |
+| STRM − single rate (E1d) | +0.002500 ± 0.019734, 6/2/0, p=.2891 | +0.014125 ± 0.022956, 7/1/0, p=.0703 |
+| STRM − no jitter (E1b) | +0.002875 ± 0.012856, 5/2/1, p=.4531 | +0.025125 ± 0.033043, 7/1/0, p=.0703 |
+| STRM − noise-trained TRM (E1c) | +0.067500 ± 0.029799, 8/0/0, p=.0078 | +0.073125 ± 0.048188, 8/0/0, p=.0078 |
+| Replacement − TRM | +0.065875 ± 0.021748, 8/0/0, p=.0078 | +0.070000 ± 0.030594, 8/0/0, p=.0078 |
+
+Replacement retains the gain on both widths. Only E1c meets the 8/0 criterion
+among E1a–d. The evidence supports the shared reformulation and leaves the
+specific component on this task unresolved. The timescale criterion failed,
+so we skipped the conditional 16,000-row run. The §9.3 H/L decision stands.
+
+[All paired contrasts](../strm2_a_nested_attribution_20261215T111532_paired.csv) ·
+[Arm means](../strm2_a_nested_attribution_20261215T111532_curve.csv) ·
+[Parameter audit](../strm2_a_nested_attribution_20261215T111532_params.csv)
+
+### E2. Sudoku reformulation
+
+Revision `c9d9dd6` reproduced every PR #40 eight-step accuracy and exact-match
+score for the replacement and TRM baselines. All seven arms were within 1.21%
+of the 324,313-parameter flat TRM. Each single reversal kept width 372.
+The bridge combined all four reversals at width 370 to match TRM. With raw
+concatenated cells and per-step positions, we added the learned position to
+the normalized latent slice before concatenation.
+
+| Eight-step cell accuracy difference | 30 clues | 26 clues |
+| --- | --- | --- |
+| Replacement − TRM | +0.032645 ± 0.006643, 8/0/0, p=.0078 | +0.032636 ± 0.010253, 8/0/0, p=.0078 |
+| Concatenation − replacement | −0.030648 ± 0.009887, 0/8/0, p=.0078 | −0.035037 ± 0.009052, 0/8/0, p=.0078 |
+| Feedback − replacement | +0.009627 ± 0.008249, 6/2/0, p=.2891 | +0.009377 ± 0.012897, 6/2/0, p=.2891 |
+| Initial positions − replacement | −0.013472 ± 0.008387, 0/8/0, p=.0078 | −0.028568 ± 0.010571, 0/8/0, p=.0078 |
+| Full readout − replacement | −0.003472 ± 0.013656, 4/4/0, p=1 | +0.004926 ± 0.011630, 5/3/0, p=.7266 |
+| Bridge − TRM | +0.004679 ± 0.009606, 5/3/0, p=.7266 | −0.005173 ± 0.009582, 3/5/0, p=.7266 |
+| Bridge − replacement | −0.027966 ± 0.009909, 0/8/0, p=.0078 | −0.037809 ± 0.013391, 0/8/0, p=.0078 |
+| Sum of single reversals | −0.037966 ± 0.026983, 1/7/0, p=.0703 | −0.049302 ± 0.035339, 1/7/0, p=.0703 |
+| Bridge change − sum | +0.010000 ± 0.023811, 4/4/0, p=1 | +0.011494 ± 0.025497, 6/2/0, p=.2891 |
+
+**Additive puzzle injection** alone met the decision rule. Switching to
+concatenation removed at least half of the mean gain at both clue counts
+and lost on every seed. Per-step positions also helped consistently, but the
+30-clue effect fell below half the gap. The bridge came within 0.52 percentage
+points of TRM at both difficulties. Summing the individual changes predicted
+a larger drop than the bridge showed, with mixed signs across seeds.
+The width change also limits interpretation of this residual.
+
+We propose testing an opt-in `injection: add` on `trm_mixer` against
+the unchanged default on the same eight seeds and both clue counts. Add projected
+cells to the latent and keep the answer feedback, initial position, norms and
+readout unchanged. The Sudoku result alone cannot identify the cause of E1.
+
+[All paired contrasts](../strm2_b_reformulation_20261215T171522_paired.csv) ·
+[Depth curves](../strm2_b_reformulation_20261215T171522_extrapolation.csv) ·
+[Parameter audit](../strm2_b_reformulation_20261215T171522_params.csv)
+
+### E3. Carry on the default mixer
+
+Revision `1e47b23` used 325,762 parameters in every arm. The eight saved 30-clue
+checkpoints and eight new 26-clue checkpoints match the final record. At 26 clues
+both segmented arms reproduced every PR #40 seed's accuracy and EM at eight steps.
+
+Each model received 32 supervised readouts per puzzle. Carry and restart took four
+optimizer steps per batch of 256 puzzles. The 32-step unroll backpropagated through
+the entire trajectory and took one optimizer step using two microbatches of 128.
+The table compares predictions at **the same inference depth** in every arm.
+The runner's training-depth summary evaluates the unrolled arm at 32 steps and
+the others at eight, so the comparisons below use the depth curves.
+
+| Clues | Inference metric | Carry | Restart | Full unroll |
+| ---: | --- | ---: | ---: | ---: |
+| 30 | 8-step cell accuracy | 0.873386 | 0.835765 | 0.775543 |
+| 26 | 8-step cell accuracy | 0.792309 | 0.750611 | 0.702846 |
+| 30 | 32-step whole-grid EM | 0.439250 | 0.183500 | 0.552250 |
+| 26 | 32-step whole-grid EM | 0.263000 | 0.043500 | 0.376250 |
+
+| Paired difference | 30 clues | 26 clues |
+| --- | --- | --- |
+| Carry − restart, 8-step accuracy | +0.037620 ± 0.013533, 8/0/0, p=.0078 | +0.041698 ± 0.011468, 8/0/0, p=.0078 |
+| Carry − full unroll, 8-step accuracy | +0.097843 ± 0.159686, 8/0/0, p=.0078 | +0.089463 ± 0.131852, 7/1/0, p=.0703 |
+| Carry − restart, 32-step EM | +0.255750 ± 0.134068, 8/0/0, p=.0078 | +0.219500 ± 0.136582, 8/0/0, p=.0078 |
+| Carry − full unroll, 32-step EM | −0.113000 ± 0.446368, 2/6/0, p=.2891 | −0.113250 ± 0.363178, 3/5/0, p=.7266 |
+
+**E3a replicated.** Carry beat compute-matched restart on both metrics for
+every seed at each clue count. The earlier M29 finding applies to tasks the
+mixer already solves.
+
+**E3b was mixed.** Carry usually improved early accuracy. Full unrolling gave
+higher mean 32-step EM at both clue counts, with substantial variation. It solved
+zero grids on seeds 3 and 4 at 30 clues and seeds 0 and 2 at 26 clues. We retained
+all runs. Neither 32-step comparison established a reliable advantage. These
+results are consistent with a benefit from training on long trajectories.
+The optimizer schedule and gradient horizon also changed, so the comparison
+cannot separate their contributions.
+
+A [timing check](../../experiments/strm2/time_carry.py) at `89270b9` on the RTX 2070
+used seed 0 with 4,000 training puzzles at 26 clues. After a warm-up batch per arm,
+three single-epoch repeats with rotating order averaged 4.94 s for carry, 4.97 s
+for restart and 5.21 s for full unrolling. These exclude puzzle generation and
+evaluation. Carry used about 5% less training time than full unrolling here.
+We prefer carry for an eight-step inference budget and retain full unrolling
+as a 32-step control. E3b does not justify a global recipe change.
+
+[Paired results at all depths](../strm2_c_carry_controls_20261216T125811_paired.csv) ·
+[Depth curves](../strm2_c_carry_controls_20261216T125811_extrapolation.csv) ·
+[Parameter audit](../strm2_c_carry_controls_20261216T125811_params.csv) ·
+[Timing measurements](../strm2_c_timing_20261216T130154.csv)

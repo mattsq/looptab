@@ -83,6 +83,9 @@ class ModelConfig(BaseModel):
     tau_max: float = Field(default=16.0, ge=1.0, allow_inf_nan=False)
     rate_jitter: float = Field(default=1.5, ge=1.0, allow_inf_nan=False)
     readout_band: Literal["slow", "all"] = "slow"
+    injection: Literal["add", "concat"] = "add"
+    answer_feedback: bool = False
+    position: Literal["input", "initial"] = "input"
     strm_probe: bool = False
     # M38b training-noise control at the post-RMSNorm candidate.
     step_noise_sigma: float = Field(default=0.0, ge=0.0, allow_inf_nan=False)

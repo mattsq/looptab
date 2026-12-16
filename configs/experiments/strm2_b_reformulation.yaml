@@ -1,0 +1,84 @@
+# E2. Pair each reversal with the replacement-update baseline on the same puzzles.
+# The runner audits against the in-sweep STRM reference. Check all seven counts
+# against the original 324,313-parameter trm_flat as well (see test_strm.py).
+task:
+  name: sudoku
+  params:
+    size: 9
+  n_train: 4000
+  n_test: 500
+  task_seed: 42
+  train_sample_seed: 1
+  test_sample_seed: 2
+
+sweep:
+  param: n_givens
+  values: [30, 26]
+
+arms:
+  - &replacement
+    name: strm_mixer
+    label: strm_norates
+    rate_profile: none
+    hidden_dim: 372
+    latent_dim: 372
+    token_hidden: 64
+    n_steps: 8
+    tau_max: 16
+    deep_supervision: true
+  - <<: *replacement
+    label: e2_concat
+    injection: concat
+  - <<: *replacement
+    label: e2_feedback
+    answer_feedback: true
+  - <<: *replacement
+    label: e2_pos_initial
+    position: initial
+  - <<: *replacement
+    label: e2_readout_all
+    readout_band: all
+  - <<: *replacement
+    label: e2_bridge
+    hidden_dim: 370
+    latent_dim: 370
+    injection: concat
+    answer_feedback: true
+    position: initial
+    readout_band: all
+  - name: trm_mixer
+    label: trm_mixer
+    hidden_dim: 370
+    latent_dim: 370
+    token_hidden: 64
+    n_steps: 8
+    use_rmsnorm: true
+    deep_supervision: true
+
+deltas:
+  - [strm_norates, trm_mixer]
+  - [e2_concat, strm_norates]
+  - [e2_feedback, strm_norates]
+  - [e2_pos_initial, strm_norates]
+  - [e2_readout_all, strm_norates]
+  - [e2_bridge, trm_mixer]
+  - [e2_bridge, strm_norates]
+
+train:
+  epochs: 100
+  lr: 1e-3
+  weight_decay: 1e-4
+  batch_size: 256
+  device: cuda
+  amp: true
+
+extrapolation:
+  param: null
+  T_values: [0]
+  R_values: [1, 2, 4, 8, 16, 32, 64]
+
+budget_reference: strm_norates
+budget_tol: 0.05
+seeds: [0, 1, 2, 3, 4, 5, 6, 7]
+parallel_workers: 1
+results_dir: results

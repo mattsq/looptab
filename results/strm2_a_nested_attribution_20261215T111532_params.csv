@@ -1,0 +1,15 @@
+config,arm,n_params,ref_params,ratio,role,within_tol
+n_blocks=3,strm_mixer,16714,16842,0.9924,matched,True
+n_blocks=3,strm_norates,16714,16842,0.9924,matched,True
+n_blocks=3,strm_single_rate,16714,16842,0.9924,matched,True
+n_blocks=3,strm_nojitter,16714,16842,0.9924,matched,True
+n_blocks=3,trm_mixer,16842,16842,1.0000,reference,True
+n_blocks=3,trm_training_noise,16842,16842,1.0000,matched,True
+n_blocks=3,untied_mixer_matched,17344,16842,1.0298,matched,True
+n_blocks=4,strm_mixer,18002,18130,0.9929,matched,True
+n_blocks=4,strm_norates,18002,18130,0.9929,matched,True
+n_blocks=4,strm_single_rate,18002,18130,0.9929,matched,True
+n_blocks=4,strm_nojitter,18002,18130,0.9929,matched,True
+n_blocks=4,trm_mixer,18130,18130,1.0000,reference,True
+n_blocks=4,trm_training_noise,18130,18130,1.0000,matched,True
+n_blocks=4,untied_mixer_matched,17752,18130,0.9792,matched,True

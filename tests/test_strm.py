@@ -1,7 +1,10 @@
 """Contract and numerical checks for the opt-in single-state mixer."""
 
+from pathlib import Path
+
 import pytest
 import torch
+import yaml
 
 from looptab.config import ExperimentConfig, ModelConfig
 from looptab.models.mixer import TRMMixer
@@ -111,11 +114,94 @@ def test_slow_readout_has_zero_gradient_to_fast_channels():
     (6, 2, 3, 8, 12, 4), (24, 1, 2, 63, 79, 48), (81, 10, 9, 372, 372, 64),
 ])
 @pytest.mark.parametrize("band", ["slow", "all"])
-def test_param_count(cells, cell_dim, classes, latent, hidden, token, band):
-    model = STRMMixer(cells * cell_dim, classes, out_features=cells, latent_dim=latent,
-                      hidden_dim=hidden, token_hidden=token, readout_band=band)
-    expected = _strm_params(cells, cell_dim, classes, latent, hidden, token, band)
+@pytest.mark.parametrize("injection", ["add", "concat"])
+@pytest.mark.parametrize("feedback", [False, True])
+@pytest.mark.parametrize("position", ["input", "initial"])
+def test_param_count(cells, cell_dim, classes, latent, hidden, token, band,
+                     injection, feedback, position):
+    kwargs = dict(in_features=cells * cell_dim, num_classes=classes, out_features=cells,
+                  latent_dim=latent, hidden_dim=hidden, token_hidden=token, readout_band=band,
+                  injection=injection, answer_feedback=feedback, position=position)
+    model = STRMMixer(**kwargs)
+    expected = _strm_params(cells, cell_dim, classes, latent, hidden, token, band,
+                            injection, feedback, position)
     assert model.count_params() == expected
+    stack = UntiedSTRMMixerMatched(**kwargs)
+    w = stack.latent_dim
+    assert stack.count_params() == _strm_params(
+        cells, cell_dim, classes, w, w, min(token, w), band, injection, feedback, position,
+        blocks=stack.n_steps,
+    )
+
+
+def test_pr40_default_state_dict_and_forward():
+    # PR #40 equations and checkpoint layout, independent of the new forward branches.
+    torch.manual_seed(23)
+    m = _model().eval()
+    assert set(m.state_dict()) == {
+        "position", "rates", "s0", "norm_in.weight", "norm_out.weight", "norm_readout.weight",
+        *(f"{layer}.{param}" for layer in (
+            "input_embed", "token_mix.0", "token_mix.2", "channel.0", "channel.2", "readout"
+        ) for param in ("weight", "bias")),
+    }
+    x = torch.arange(24, dtype=torch.float32).reshape(2, 12) / 24
+    _, steps = m(x)
+    embedded = m.input_embed(x.reshape(2, 6, 2)) + m.position
+    state = m.s0.expand(2, 6, -1)
+    for output in steps:
+        inputs = m.norm_in(state) + embedded
+        mixed = inputs + m.token_mix(inputs.transpose(1, 2)).transpose(1, 2)
+        state = torch.lerp(state, m.norm_out(m.channel(mixed)), m.rates)
+        assert torch.equal(output, m.readout(m.norm_readout(state[..., 4:])))
+
+
+@pytest.mark.parametrize("injection", ["add", "concat"])
+@pytest.mark.parametrize("position", ["input", "initial"])
+def test_feedback_and_position_are_applied_on_the_correct_steps(injection, position):
+    m = _model(injection=injection, answer_feedback=True, position=position).eval()
+    x = torch.randn(2, 12)
+    inputs = []
+    hook = m.token_mix.register_forward_pre_hook(
+        lambda _, args: inputs.append(args[0].transpose(1, 2))
+    )
+    _, steps, state = m(x, n_steps=2, return_state=True)
+    hook.remove()
+    _, _, first = m(x, n_steps=1, return_state=True)
+    assert torch.equal(m(x, n_steps=1, init_state=first)[0], steps[1])
+    assert torch.equal(state[1], steps[1])
+    assert isinstance(m.s0, torch.nn.Parameter) == (position == "initial")
+    assert hasattr(m, "input_embed") == (injection == "add")
+    pos = m.position if position == "input" else 0
+    cells = x.reshape(2, 6, 2)
+    for i, prev in enumerate((m.s0.expand(2, 6, -1), first[0][..., :-1])):
+        logits = steps[0] if i else torch.zeros_like(steps[0])
+        if injection == "concat":
+            expected = torch.cat((cells, m.norm_in(prev) + pos, logits), dim=-1)
+        else:
+            assert m.answer_embed.bias is None
+            expected = m.norm_in(prev) + (m.input_embed(cells) + pos) + m.answer_embed(logits)
+        assert torch.equal(inputs[i], expected)
+    steps[1].sum().backward()
+    assert (m.s0 if position == "initial" else m.position).grad is not None
+
+
+def test_e2_arm_layout_and_budget():
+    directory = Path(__file__).resolve().parents[1] / "configs" / "experiments"
+
+    def models(filename):
+        cfg = ExperimentConfig(**yaml.safe_load((directory / filename).read_text(encoding="utf8")))
+        return {a.resolved_label(): _build_model(a, 810, 9, 81) for a in cfg.arms}
+
+    flat = models("strm_b_sudoku9.yaml")["trm_flat"].count_params()
+    arms = models("strm2_b_reformulation.yaml")
+    assert len(arms) == 7
+    assert all(abs(m.count_params() / flat - 1) <= 0.05 for m in arms.values())
+    assert arms["e2_bridge"].channel[0].in_features == arms["trm_mixer"].channel[0].in_features
+    assert arms["e2_concat"].channel[0].in_features == 382
+    assert arms["e2_feedback"].answer_feedback
+    assert arms["e2_pos_initial"].position is None
+    assert arms["e2_readout_all"].readout_start == 0
+    assert all(torch.all(m.rates == 1) for m in arms.values() if isinstance(m, STRMMixer))
 
 
 def test_runner_builds_standard_mixer_with_identical_weights_and_readouts():

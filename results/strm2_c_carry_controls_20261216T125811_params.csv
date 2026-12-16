@@ -1,0 +1,7 @@
+config,arm,n_params,ref_params,ratio,role,within_tol
+n_givens=30,trm_carry,325762,325762,1.0000,matched,True
+n_givens=30,trm_restart,325762,325762,1.0000,reference,True
+n_givens=30,trm_unroll32,325762,325762,1.0000,matched,True
+n_givens=26,trm_carry,325762,325762,1.0000,matched,True
+n_givens=26,trm_restart,325762,325762,1.0000,reference,True
+n_givens=26,trm_unroll32,325762,325762,1.0000,matched,True
