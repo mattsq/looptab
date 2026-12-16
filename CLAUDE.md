@@ -1155,7 +1155,9 @@ file and one index row, not here.
     Without noise the additive arm solved zero grids at 64 steps on six of eight
     30-clue seeds. Repeating the position each step gave no consistent benefit.
     Nested EM improved by +0.0679 at width 24 (8/0) and +0.0578 at width 32 (7/1).
-    The latter missed the pre-registered cross-task criterion. Both comparisons with
+    The latter missed the original cross-task criterion. A separate width-32 replication
+    on seeds 8–31 confirmed the gain (+0.0639 EM, 24/0, paired sign p=1.19e-7).
+    The descriptive total is 31/1. Both original comparisons with
     replacement STRM were inconclusive under the specified non-inferiority margins.
     Keep concatenation as the default. Paired results are in `results/log/strm.md`.
 

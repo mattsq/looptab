@@ -1,0 +1,4 @@
+config,arm,n_params,ref_params,ratio,role,within_tol
+n_blocks=4,trm_mixer,18130,18130,1.0000,reference,True
+n_blocks=4,trm_add,18162,18130,1.0018,matched,True
+n_blocks=4,untied_mixer_matched,17752,18130,0.9792,matched,True

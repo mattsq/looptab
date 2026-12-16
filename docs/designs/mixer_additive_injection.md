@@ -4,6 +4,9 @@ Both sweeps completed on the RTX 2070 on 2026-12-16. See the
 [paired results and decision](../../results/log/strm.md#additive-injection).
 The Sudoku criterion passed. The nested comparison missed 8/0 at width 32,
 so the default and the recommendations for new runs are unchanged.
+A [separate width-32 replication](../../results/log/strm.md#width-32-replication)
+then confirmed the gain on 24 fresh seeds. Its fixed seed list and primary test
+are in [the replication config](../../configs/experiments/inj_c_nested32_replication.yaml).
 The original plan below follows the [STRM follow-ups](strm_followups.md)
 and [PR #44 results](../../results/log/strm.md#strm-follow-ups) (CLAUDE.md §11.2 #26).
 

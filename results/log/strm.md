@@ -365,12 +365,15 @@ cell once per forward call and adds it to the latent at every update. The positi
 arm also adds the existing learned initial state at each update. Concatenation
 remains the code default.
 
-**Decision.** Additive input passed the eight-step Sudoku test. The nested
+**Original decision.** Additive input passed the eight-step Sudoku test. The nested
 comparison missed the required 8/0 at width 32 by one test row on one seed.
 The cross-task recommendation criterion therefore failed. We keep the current
 recipe and leave the conditional M38b sampling follow-up unscheduled. Reusing
 the position at every step gave no consistent benefit. Both non-inferiority
 tests against replacement STRM were inconclusive.
+
+**Follow-up.** Additive input won all 24 fresh seeds in the
+[width-32 replication](#width-32-replication), supporting a repeatable nested gain.
 
 All comparisons pair seeds 0–7. Differences below are means ± sample standard
 deviations with wins/losses/ties and two-sided sign-test p-values. For I1d
@@ -450,7 +453,7 @@ at each width. The primary metric is whole-row EM.
 | I2c. Add − replacement STRM | +0.002000 ± 0.018655, 4/4/0, p=1 | −0.012250 ± 0.043690, 4/4/0, p=1 |
 
 At width 32, seed 7 scored 678/1,000 for add and 679/1,000 for default.
-The positive mean at that width is suggestive. I2a and I2b both miss the
+In the original eight seeds, I2a and I2b both miss the
 pre-registered criterion. For I2c, the lower bounds were −0.010496 and
 −0.041515. Only width 24 cleared the −0.033 margin.
 
@@ -466,4 +469,39 @@ and replacement STRM, and the noise-trained default from both PR #40 control
 runs. The M38a raw record has a dirty SHA, so we also checked its two arms
 against the clean PR #40 Phase 1 record at `557f0d1`. I2 matched the PR #44
 E1 default, replacement STRM and untied mixer. The [analysis script](../../experiments/injection/summarize.py)
-generates the paired CSVs from the runner's local JSON records.
+generates the paired CSVs for the original I1 and I2 sweeps.
+
+### Width-32 replication
+
+The [replication plan](../../configs/experiments/inj_c_nested32_replication.yaml)
+at `87b2c66` fixed seeds 8–31 before training. We retained the original width-32
+task, 4,000 training rows, 1,000 test rows, 100 epochs and eight steps. We ran
+additive TRM, default TRM and the matched untied mixer. The primary comparison
+was additive minus default whole-row exact match (EM) on the fresh seeds,
+requiring a positive mean and a two-sided exact paired sign test with p < .05.
+The pooled result is descriptive because the original result prompted this test.
+
+| Seeds | EM difference ± sample SD | Wins/losses/ties | Sign p |
+| --- | ---: | ---: | ---: |
+| Original 0–7 | +0.057750 ± 0.047611 | 7/1/0 | .0703 |
+| Fresh 8–31 | +0.063917 ± 0.035095 | 24/0/0 | 1.19 × 10⁻⁷ |
+| Combined 0–31 | +0.062375 ± 0.037855 | 31/1/0 | 1.54 × 10⁻⁸ |
+
+The advantage replicated. On the fresh seeds additive TRM averaged 76.69% EM
+against 70.30% for default TRM. The gain ranged from 7 to 133 more correct
+rows per 1,000 test rows. The paired 95% t interval for the mean gain was
++4.91 to +7.87 percentage points (23 degrees of freedom). The only loss across
+all 32 seeds remains the one-row deficit on seed 7.
+
+On the fresh seeds, cell accuracy improved by +0.018319 ± 0.010104
+(23/1/0, p=2.98 × 10⁻⁶). Against the matched untied mixer, EM improved by
++0.098208 ± 0.031251 and cell accuracy by +0.037805 ± 0.010150
+(both 24/0/0, p=1.19 × 10⁻⁷). These are secondary comparisons.
+The replication strengthens the evidence for additive input at width 32.
+It leaves the original 8/0 decision rule intact and does not reassess
+position or non-inferiority against STRM.
+
+[Per-seed scores](../inj_c_nested32_replication_20261216T194110_seeds.csv) ·
+[Paired comparisons](../inj_c_nested32_replication_20261216T194110_paired.csv) ·
+[Fresh arm means](../inj_c_nested32_replication_20261216T194110_curve.csv) ·
+[Parameter audit](../inj_c_nested32_replication_20261216T194110_params.csv)
